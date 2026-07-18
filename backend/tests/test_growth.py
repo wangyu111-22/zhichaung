@@ -51,7 +51,7 @@ def test_student_profile_returns_capability_dimensions() -> None:
     payload = response.json()
     upsert_payload = upsert_response.json()
     assert payload["student_name"] == "林一舟"
-    assert len(payload["dimensions"]) == 4
+    assert len(payload["dimensions"]) == 6
     assert all(dimension["evidence_items"] for dimension in payload["dimensions"])
     assert upsert_payload["profile_summary"]["completion_minutes_estimate"] == 5
     assert upsert_payload["target_path"] == "AI 应用开发 / 软件项目实践"

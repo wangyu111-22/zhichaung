@@ -4185,6 +4185,123 @@ h1 {
   margin-top: 0;
 }
 
+.resource-generator-panel {
+  display: grid;
+  gap: 18px;
+}
+
+.resource-generator-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.resource-generator-form label {
+  display: grid;
+  gap: 7px;
+}
+
+.resource-generator-form label > span {
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.resource-generator-form .wide-field {
+  grid-column: 1 / -1;
+}
+
+.resource-basis-list,
+.resource-citations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.resource-basis-list small,
+.resource-citations small {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 10px;
+  color: var(--muted);
+  background: var(--paper-soft);
+}
+
+.resource-agent-trace {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 18px;
+}
+
+.resource-agent-trace article {
+  display: flex;
+  gap: 10px;
+  min-height: 132px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--paper-soft);
+}
+
+.resource-agent-trace b {
+  color: var(--accent);
+}
+
+.resource-agent-trace article div {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+}
+
+.resource-agent-trace span,
+.resource-agent-trace small {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.resource-card-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.resource-card {
+  min-width: 0;
+}
+
+.resource-card pre {
+  max-height: 280px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px;
+  background: var(--paper-soft);
+  color: var(--ink);
+  font-family: inherit;
+  line-height: 1.65;
+}
+
+.status-ready,
+.status-warning {
+  border-radius: 999px;
+  padding: 7px 11px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.status-ready {
+  background: color-mix(in srgb, #2f9e44 14%, transparent);
+  color: #2f9e44;
+}
+
+.status-warning {
+  background: color-mix(in srgb, #e67700 14%, transparent);
+  color: #e67700;
+}
+
 .growth-actions,
 .tag-list,
 .risk-list {
@@ -6033,6 +6150,11 @@ h1 {
 }
 
 @media (max-width: 960px) {
+  .resource-agent-trace,
+  .resource-card-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
   .workspace {
     grid-template-columns: 1fr;
   }
@@ -6223,6 +6345,16 @@ h1 {
 }
 
 @media (max-width: 640px) {
+  .resource-generator-form,
+  .resource-agent-trace,
+  .resource-card-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .resource-generator-form .wide-field {
+    grid-column: auto;
+  }
+
   .content {
     padding: 24px 16px 40px;
   }

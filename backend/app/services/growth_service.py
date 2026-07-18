@@ -131,6 +131,26 @@ class GrowthService:
                         item for item in evidence_items if item.dimension == "表达与协作"
                     ],
                 ),
+                CapabilityDimension(
+                    dimension="学习投入与自驱",
+                    score=self._dimension_score("学习投入与自驱", 78, profile_input),
+                    confidence=0.66,
+                    summary="能够围绕阶段目标安排学习任务，仍需用连续完成记录验证执行稳定性。",
+                    evidence=["学习计划包含周期和每周投入", "阶段任务支持完成状态与复盘记录"],
+                    evidence_items=[
+                        item for item in evidence_items if item.dimension == "学习投入与自驱"
+                    ],
+                ),
+                CapabilityDimension(
+                    dimension="知识掌握稳定性",
+                    score=self._dimension_score("知识掌握稳定性", 70, profile_input),
+                    confidence=0.61,
+                    summary="已具备课程与项目基础，需要通过分层练习和阶段评测持续校准易错点。",
+                    evidence=["课程基础与技能标签已记录", "评测模块可沉淀测试结果和问题记录"],
+                    evidence_items=[
+                        item for item in evidence_items if item.dimension == "知识掌握稳定性"
+                    ],
+                ),
             ],
             strengths=["工程实践推进快", "适合承担后端接口和原型集成", "能把课程产出转成项目案例"],
             risks=["自动化测试证据不足", "竞赛训练节奏容易被项目开发挤压", "项目表达材料需要模板约束"],
@@ -203,6 +223,24 @@ class GrowthService:
                 source_title="项目说明与复盘记录",
                 evidence_text="已有目标和运行步骤说明，但缺少稳定周复盘记录。",
                 confidence=0.64,
+                created_at=self.generated_at,
+            ),
+            ProfileEvidence(
+                evidence_id=f"evidence_{student_id}_motivation_001",
+                dimension="学习投入与自驱",
+                source_type="learning_plan",
+                source_title="学习计划与执行记录",
+                evidence_text="已记录目标周期、每周投入和阶段任务，后续根据完成状态持续更新。",
+                confidence=0.66,
+                created_at=self.generated_at,
+            ),
+            ProfileEvidence(
+                evidence_id=f"evidence_{student_id}_mastery_001",
+                dimension="知识掌握稳定性",
+                source_type="evaluation_record",
+                source_title="课程基础与评测记录",
+                evidence_text="课程基础已形成首版记录，仍需结合练习正确率和易错点持续校准。",
+                confidence=0.61,
                 created_at=self.generated_at,
             ),
         ]
@@ -285,8 +323,10 @@ class GrowthService:
             "工程实践": ["Flask", "React", "Docker", "GitHub", "项目", "后端"],
             "AI 应用开发": ["AI", "RAG", "机器学习", "大模型", "数据"],
             "表达与协作": ["文档", "路演", "团队", "协作", "README"],
+            "学习投入与自驱": ["计划", "训练", "每周", "目标", "复盘"],
+            "知识掌握稳定性": ["课程", "测试", "评测", "练习", "基础"],
         }
-        matched = sum(1 for keyword in boosts[dimension] if keyword.lower() in text.lower())
+        matched = sum(1 for keyword in boosts.get(dimension, []) if keyword.lower() in text.lower())
         return min(92, base_score + matched * 2)
 
     def add_profile_evidence(

@@ -573,6 +573,34 @@ X-School-Identity-Secret: <shared-secret>
 }
 ```
 
+## A3 个性化学习资源
+
+### `POST /learning-resources/generate`
+
+根据学生画像、课程主题、学习目标、偏好和难度生成六类资源。接口遵循学生本人、授权教师、管理员的访问控制。
+
+请求：
+
+```json
+{
+  "student_id": "student_001",
+  "course_name": "人工智能应用开发",
+  "topic": "RAG 检索增强生成",
+  "learning_goal": "理解 RAG 工作流并完成一个带引用的问答原型",
+  "preferred_style": "图解 + 代码实践",
+  "difficulty": "进阶"
+}
+```
+
+响应包含：
+
+- `personalization_basis`：画像、目标、偏好、难度和优先补齐维度。
+- `agent_trace`：画像分析、课程设计、资源生成和可信审校四阶段轨迹。
+- `resources`：讲解、导图、练习、阅读、代码和项目任务书六类资源。
+- `safety_review`：引用覆盖、资源完整性、内容安全与教师复核提示。
+
+当前接口提供可复现的结构化模板原型，尚未接入真实讯飞模型和资源持久化，不应将其描述为已完成的生产级多模态生成。
+
 ## 6. 学习路径
 
 ### `POST /plans/generate`

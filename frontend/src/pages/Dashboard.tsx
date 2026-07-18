@@ -50,6 +50,7 @@ import {
   updateKnowledgeDocument,
 } from "../shared/api/knowledge";
 import { fetchStudentTasks, generateReview, saveTask, updateLearningTask } from "../shared/api/tasks";
+import { generateLearningResources } from "../shared/api/learningResources";
 import { OpenCourseStudio } from "./OpenCourseStudio";
 import type { ChatMessage, ChatResponse } from "../shared/types/agent";
 import type {
@@ -92,6 +93,10 @@ import type {
   KnowledgeSearchResponse,
 } from "../shared/types/knowledge";
 import type { ViewMode } from "../shared/types/navigation";
+import type {
+  LearningResourceBundle,
+  LearningResourceGeneratePayload,
+} from "../shared/types/learningResources";
 import type {
   LearningTask,
   ReviewGeneratePayload,
@@ -138,7 +143,7 @@ type ProjectUploadDraft = {
 type ProjectSection = "assets" | "submit" | "report" | "evidence" | "tasks";
 type ProjectStatusFilter = "all" | "analyzed" | "pending";
 type ProjectSourceFilter = "all" | "course" | "competition" | "personal" | "venture";
-type GrowthSection = "profile" | "plan" | "competition" | "team" | "execution";
+type GrowthSection = "profile" | "plan" | "resources" | "competition" | "team" | "execution";
 type TeacherReportScoreFilter = "all" | "high" | "medium" | "risk";
 type TeacherReportSort = "score_asc" | "score_desc" | "name";
 
@@ -507,6 +512,8 @@ export function Dashboard() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [plan, setPlan] = useState<LearningPlan | null>(null);
   const [planRevisionLoading, setPlanRevisionLoading] = useState(false);
+  const [resourceBundle, setResourceBundle] = useState<LearningResourceBundle | null>(null);
+  const [resourceLoading, setResourceLoading] = useState(false);
   const [competitions, setCompetitions] = useState<CompetitionRecommendResponse | null>(null);
   const [competitionPreparation, setCompetitionPreparation] =
     useState<CompetitionPreparationPlan | null>(null);
@@ -755,6 +762,7 @@ export function Dashboard() {
           profile,
           profileEvidence,
           plan,
+          resourceBundle,
           competitionCatalog,
           competitions,
           competitionPreparation,
@@ -770,9 +778,11 @@ export function Dashboard() {
           taskStatusUpdatingId,
           taskSaveResult,
           planCreateLoading: planRevisionLoading,
+          resourceLoading,
           onRevisePlan: handleRevisePlan,
           onOpenProfile: () => setMode("profile"),
           onGeneratePlan: handleGeneratePlan,
+          onGenerateResources: handleGenerateResources,
           onGenerateCompetition: handleGenerateCompetition,
           onGenerateTeam: handleGenerateTeam,
           onUpdateTeamStatus: handleUpdateTeamStatus,
@@ -1183,6 +1193,7 @@ export function Dashboard() {
       setProfile(updatedProfile);
       setProfileEvidence(null);
       setPlan(null);
+      setResourceBundle(null);
       setCompetitions(null);
       setCompetitionPreparation(null);
       setTeam(null);
@@ -1208,6 +1219,22 @@ export function Dashboard() {
       setError(err instanceof Error ? err.message : "学习计划生成失败");
     } finally {
       setPlanRevisionLoading(false);
+    }
+  }
+
+  async function handleGenerateResources(payload: LearningResourceGeneratePayload) {
+    try {
+      setResourceLoading(true);
+      setError(null);
+      const generated = await generateLearningResources(activeStudentId, payload, currentToken);
+      setResourceBundle(generated);
+      setMode("growth");
+      setGrowthInitialSection("resources");
+      pushNotice("success", "个性化资源已生成", `${generated.resources.length} 类资源已通过协同工作流生成`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "个性化资源生成失败");
+    } finally {
+      setResourceLoading(false);
     }
   }
 
@@ -4895,6 +4922,7 @@ function GrowthPath({
   profile,
   profileEvidence,
   plan,
+  resourceBundle,
   competitionCatalog,
   competitions,
   competitionPreparation,
@@ -4910,9 +4938,11 @@ function GrowthPath({
   taskStatusUpdatingId,
   taskSaveResult,
   planCreateLoading,
+  resourceLoading,
   onRevisePlan,
   onOpenProfile,
   onGeneratePlan,
+  onGenerateResources,
   onGenerateCompetition,
   onGenerateTeam,
   onUpdateTeamStatus,
@@ -4923,6 +4953,7 @@ function GrowthPath({
   profile: GrowthProfile;
   profileEvidence: ProfileEvidence | null;
   plan: LearningPlan | null;
+  resourceBundle: LearningResourceBundle | null;
   competitionCatalog: CompetitionCatalogResponse;
   competitions: CompetitionRecommendResponse | null;
   competitionPreparation: CompetitionPreparationPlan | null;
@@ -4938,9 +4969,11 @@ function GrowthPath({
   taskStatusUpdatingId: string | null;
   taskSaveResult: string | null;
   planCreateLoading: boolean;
+  resourceLoading: boolean;
   onRevisePlan: (feedback: string) => void;
   onOpenProfile: () => void;
   onGeneratePlan: () => void;
+  onGenerateResources: (payload: LearningResourceGeneratePayload) => void;
   onGenerateCompetition: () => void;
   onGenerateTeam: () => void;
   onUpdateTeamStatus: (enabled: boolean) => void;
@@ -4950,6 +4983,11 @@ function GrowthPath({
 }) {
   const [activeSection, setActiveSection] = useState<GrowthSection>(initialSection);
   const [planFeedbackDraft, setPlanFeedbackDraft] = useState("");
+  const [resourceCourse, setResourceCourse] = useState("人工智能应用开发");
+  const [resourceTopic, setResourceTopic] = useState("RAG 检索增强生成");
+  const [resourceGoal, setResourceGoal] = useState("理解 RAG 工作流并完成一个带引用的问答原型");
+  const [resourceStyle, setResourceStyle] = useState("图解 + 代码实践");
+  const [resourceDifficulty, setResourceDifficulty] = useState("进阶");
   useEffect(() => {
     setActiveSection(initialSection);
   }, [initialSection]);
@@ -4983,6 +5021,13 @@ function GrowthPath({
       summary: "目标拆解与计划调整",
       status: plan ? `${plan.weeks} 周` : "待生成",
       action: plan ? "查看计划" : "生成计划",
+    },
+    {
+      id: "resources",
+      label: "资源工坊",
+      summary: "多 Agent 协同生成个性化学习资源",
+      status: resourceBundle ? `${resourceBundle.resources.length} 类资源` : "待生成",
+      action: resourceBundle ? "查看资源" : "生成资源",
     },
     {
       id: "competition",
@@ -5024,6 +5069,13 @@ function GrowthPath({
         </button>
       );
     }
+    if (activeSection === "resources") {
+      return (
+        <button type="button" onClick={submitResourceGeneration} disabled={resourceLoading}>
+          {resourceLoading ? "协同生成中" : resourceBundle ? "重新生成资源" : "生成资源包"}
+        </button>
+      );
+    }
     if (activeSection === "competition") {
       return (
         <button type="button" onClick={onGenerateCompetition} disabled={planRevisionLoading}>
@@ -5050,6 +5102,17 @@ function GrowthPath({
     if (!value) return;
     onRevisePlan(value);
     setPlanFeedbackDraft("");
+  }
+
+  function submitResourceGeneration() {
+    if (!resourceCourse.trim() || !resourceTopic.trim() || !resourceGoal.trim()) return;
+    onGenerateResources({
+      course_name: resourceCourse.trim(),
+      topic: resourceTopic.trim(),
+      learning_goal: resourceGoal.trim(),
+      preferred_style: resourceStyle,
+      difficulty: resourceDifficulty,
+    });
   }
 
   const renderProfileSection = () => (
@@ -5292,6 +5355,114 @@ function GrowthPath({
     </>
   );
 
+  const renderResourceSection = () => (
+    <>
+      <section className="panel resource-generator-panel">
+        <div className="panel-header">
+          <div>
+            <span className="section-label">生成任务</span>
+            <h2>画像驱动的多 Agent 资源工坊</h2>
+          </div>
+          <span className="muted">讲解 · 导图 · 练习 · 阅读 · 代码 · 项目</span>
+        </div>
+        <div className="resource-generator-form">
+          <label>
+            <span>课程</span>
+            <input value={resourceCourse} onChange={(event) => setResourceCourse(event.target.value)} />
+          </label>
+          <label>
+            <span>知识主题</span>
+            <input value={resourceTopic} onChange={(event) => setResourceTopic(event.target.value)} />
+          </label>
+          <label className="wide-field">
+            <span>学习目标</span>
+            <input value={resourceGoal} onChange={(event) => setResourceGoal(event.target.value)} />
+          </label>
+          <label>
+            <span>学习偏好</span>
+            <select value={resourceStyle} onChange={(event) => setResourceStyle(event.target.value)}>
+              <option>图解 + 代码实践</option>
+              <option>文字讲解 + 分层练习</option>
+              <option>项目驱动 + 拓展阅读</option>
+            </select>
+          </label>
+          <label>
+            <span>目标难度</span>
+            <select value={resourceDifficulty} onChange={(event) => setResourceDifficulty(event.target.value)}>
+              <option>基础</option>
+              <option>进阶</option>
+              <option>挑战</option>
+            </select>
+          </label>
+        </div>
+        <button type="button" onClick={submitResourceGeneration} disabled={resourceLoading}>
+          {resourceLoading ? "画像分析与资源生成中…" : "启动多 Agent 协同生成"}
+        </button>
+      </section>
+
+      {resourceBundle ? (
+        <>
+          <section className="panel">
+            <div className="panel-header">
+              <div>
+                <span className="section-label">协作轨迹</span>
+                <h2>{resourceBundle.topic}</h2>
+              </div>
+              <span className={resourceBundle.safety_review.passed ? "status-ready" : "status-warning"}>
+                {resourceBundle.safety_review.passed ? "可信审校通过" : "需要教师复核"}
+              </span>
+            </div>
+            <div className="resource-basis-list">
+              {resourceBundle.personalization_basis.map((item) => <small key={item}>{item}</small>)}
+            </div>
+            <div className="resource-agent-trace">
+              {resourceBundle.agent_trace.map((trace) => (
+                <article key={`${trace.step}-${trace.agent_name}`}>
+                  <b>{String(trace.step).padStart(2, "0")}</b>
+                  <div>
+                    <strong>{trace.agent_name}</strong>
+                    <span>{trace.role}</span>
+                    <small>{trace.output_summary}</small>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          <section className="resource-card-grid">
+            {resourceBundle.resources.map((resource) => (
+              <article className="panel resource-card" key={resource.resource_id}>
+                <div className="panel-header">
+                  <div>
+                    <span className="section-label">{resource.agent_name}</span>
+                    <h3>{resource.title}</h3>
+                  </div>
+                  <span className="muted">{resource.estimated_minutes} 分钟</span>
+                </div>
+                <p>{resource.summary}</p>
+                <pre>{resource.content_markdown}</pre>
+                <div className="resource-citations">
+                  {resource.citations.slice(0, 2).map((citation) => (
+                    <small key={`${resource.resource_id}-${citation.title}`}>依据：{citation.title}</small>
+                  ))}
+                </div>
+              </article>
+            ))}
+          </section>
+        </>
+      ) : (
+        <ActionEmptyState
+          label="资源工坊"
+          title="尚未生成个性化资源包"
+          text="系统将读取学生画像，由多个角色 Agent 协作生成六类资源并进行引用与安全审校。"
+          action="生成资源包"
+          loading={resourceLoading}
+          onAction={submitResourceGeneration}
+        />
+      )}
+    </>
+  );
+
   const renderTeamSection = () => (
     <section className="panel-grid">
       <article className="panel">
@@ -5386,7 +5557,7 @@ function GrowthPath({
         <div className="growth-workbench-head">
           <span className="section-label">发展工作台</span>
           <h2>{profile.target_path}</h2>
-          <p>围绕能力画像、学习计划、竞赛准备、组队协作和执行事项切换处理。</p>
+          <p>围绕能力画像、资源生成、学习计划、竞赛准备、组队协作和执行事项切换处理。</p>
         </div>
         <div className="growth-command-metrics" aria-label="成长规划摘要">
           <article>
@@ -5439,6 +5610,7 @@ function GrowthPath({
         </header>
         {activeSection === "profile" && renderProfileSection()}
         {activeSection === "plan" && renderPlanSection()}
+        {activeSection === "resources" && renderResourceSection()}
         {activeSection === "competition" && renderCompetitionSection()}
         {activeSection === "team" && renderTeamSection()}
         {activeSection === "execution" &&
