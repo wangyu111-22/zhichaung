@@ -4,11 +4,11 @@ from sqlalchemy.orm import Session
 from app.db.session import get_db
 from app.schemas.knowledge import (
     KnowledgeDocumentCreate,
+    KnowledgeDocumentsResponse,
     KnowledgeDocumentStatusUpdate,
     KnowledgeDocumentUpdate,
     KnowledgeDocumentUpsertResponse,
     KnowledgeDocumentVersionsResponse,
-    KnowledgeDocumentsResponse,
     KnowledgeSearchResponse,
 )
 from app.services.auth_service import AuthService

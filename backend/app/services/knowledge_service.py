@@ -13,12 +13,12 @@ from app.rag.pipeline import DEMO_CHUNKS, RagPipeline
 from app.schemas.knowledge import (
     KnowledgeDocument,
     KnowledgeDocumentCreate,
+    KnowledgeDocumentsResponse,
     KnowledgeDocumentStatusUpdate,
     KnowledgeDocumentUpdate,
     KnowledgeDocumentUpsertResponse,
     KnowledgeDocumentVersion,
     KnowledgeDocumentVersionsResponse,
-    KnowledgeDocumentsResponse,
     KnowledgeSearchResponse,
     KnowledgeSearchResult,
 )
@@ -343,5 +343,5 @@ class KnowledgeService:
         )
 
     def _document_id(self, payload: KnowledgeDocumentCreate) -> str:
-        raw = f"{payload.title}:{payload.source_type}:{payload.path}".encode("utf-8")
+        raw = f"{payload.title}:{payload.source_type}:{payload.path}".encode()
         return f"custom_doc_{sha1(raw).hexdigest()[:10]}"

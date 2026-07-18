@@ -13,9 +13,9 @@ from app.schemas.tasks import (
     AgentTaskCreateRequest,
     AgentTaskStatus,
     LearningTask,
+    LearningTaskUpdateRequest,
     ReviewRequest,
     ReviewResponse,
-    LearningTaskUpdateRequest,
     SaveTaskRequest,
     TaskListResponse,
 )
@@ -289,11 +289,11 @@ class TaskService:
         )
 
     def _manual_task_id(self, payload: SaveTaskRequest) -> str:
-        raw = f"{payload.student_id}:{payload.title}:{payload.due_date}".encode("utf-8")
+        raw = f"{payload.student_id}:{payload.title}:{payload.due_date}".encode()
         return f"task_manual_{sha1(raw).hexdigest()[:10]}"
 
     def _agent_task_id(self, payload: AgentTaskCreateRequest) -> str:
-        raw = f"{payload.owner_id}:{payload.task_type}:{payload.input}".encode("utf-8")
+        raw = f"{payload.owner_id}:{payload.task_type}:{payload.input}".encode()
         return f"agent_task_{sha1(raw).hexdigest()[:10]}"
 
     def _agent_task_record(self, task_id: str) -> AgentTask:

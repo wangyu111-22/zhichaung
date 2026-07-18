@@ -15,22 +15,21 @@ from app.models.assignment import Submission as SubmissionRecord
 from app.models.course import ClassGroup, Course
 from app.models.profile import CapabilityEvidence as CapabilityEvidenceRecord
 from app.models.task import AgentTask
-from app.schemas.auth import DemoAccount
 from app.schemas.assignments import (
     AbilityHeatmapCell,
+    AnalysisTraceStep,
+    AssignmentAnalysisRequest,
+    AssignmentAnalysisResponse,
     AssignmentAnomaly,
     AssignmentCreateRequest,
     AssignmentDashboardMetric,
     AssignmentDashboardResponse,
-    AssignmentAnalysisRequest,
-    AssignmentAnalysisResponse,
     AssignmentExportResponse,
     AssignmentFinding,
     AssignmentItem,
     AssignmentListResponse,
     AssignmentReportSummary,
     AssignmentScore,
-    AnalysisTraceStep,
     CapabilityEvidence,
     Citation,
     ClassAbilityProfile,
@@ -41,6 +40,7 @@ from app.schemas.assignments import (
     DirectionDistributionItem,
     TeachingSuggestion,
 )
+from app.schemas.auth import DemoAccount
 from app.services.repository_fetch_service import RepositoryFetchService
 
 
@@ -1036,11 +1036,11 @@ class AssignmentService:
         raw = (
             f"{assignment_id}:{student_id}:{payload.repository_url or ''}:"
             f"{payload.description or ''}:{file_basis}"
-        ).encode("utf-8")
+        ).encode()
         return f"submission_{sha1(raw).hexdigest()[:12]}"
 
     def _agent_task_id(self, report: AssignmentAnalysisResponse) -> str:
-        raw = f"{report.assignment_id}:{report.student_id}:{report.report_id}".encode("utf-8")
+        raw = f"{report.assignment_id}:{report.student_id}:{report.report_id}".encode()
         return f"agent_task_assignment_{sha1(raw).hexdigest()[:10]}"
 
     def _save_agent_task(
@@ -1139,7 +1139,7 @@ class AssignmentService:
         report: AssignmentAnalysisResponse,
         dimension: str,
     ) -> str:
-        raw = f"{report.report_id}:{report.student_id}:{dimension}".encode("utf-8")
+        raw = f"{report.report_id}:{report.student_id}:{dimension}".encode()
         return f"evidence_{report.student_id}_assignment_{sha1(raw).hexdigest()[:10]}"
 
     def _demo_assignment_item(self, account: DemoAccount) -> AssignmentItem:

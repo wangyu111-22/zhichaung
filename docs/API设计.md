@@ -599,7 +599,18 @@ X-School-Identity-Secret: <shared-secret>
 - `resources`：讲解、导图、练习、阅读、代码和项目任务书六类资源。
 - `safety_review`：引用覆盖、资源完整性、内容安全与教师复核提示。
 
-当前接口支持两种运行方式：默认使用可复现模板；配置 `LLM_PROVIDER=xfyun_spark` 和 `XFYUN_SPARK_API_PASSWORD` 后调用讯飞星火 HTTP 接口。模型输出必须通过六类资源结构校验，否则自动回退模板并在 `fallback_reason` 中说明。资源持久化和多模态生成尚未完成。
+当前接口支持两种运行方式：默认使用可复现模板；配置 `LLM_PROVIDER=xfyun_spark` 和 `XFYUN_SPARK_API_PASSWORD` 后调用讯飞星火 HTTP 接口。各角色独立调用并支持重试，模型审校失败会定向返工并复审，失败资源按粒度回退模板。资源包持久化后具有版本、学习路径节点、教师审核状态、反馈推荐和模型调用汇总。
+
+补充接口：
+
+- `POST /learning-resources/generate-stream`：通过 SSE 返回 Agent 实时进度和最终资源包。
+- `GET /learning-resources/students/{student_id}`：查询资源历史版本。
+- `POST /learning-resources/records/{record_id}/submit-review`：学生提交教师审核。
+- `GET /learning-resources/review-queue` 与 `POST /records/{record_id}/review`：教师查看并处理审核。
+- `GET /records/{record_id}/export/mind-map.svg`：导出 SVG 思维导图。
+- `GET /records/{record_id}/export/presentation.pptx`：导出可编辑 PPTX。
+- `GET /records/{record_id}/export/narration.mp3`：调用讯飞在线语音合成导出 MP3。
+- `GET /learning-resources/model-usage/{student_id}`：教师或管理员查看脱敏后的模型调用审计。
 
 ## 6. 学习路径
 

@@ -53,8 +53,13 @@ import {
 } from "../shared/api/knowledge";
 import { fetchStudentTasks, generateReview, saveTask, updateLearningTask } from "../shared/api/tasks";
 import {
-  generateLearningResources,
+  downloadLearningResourceAsset,
+  fetchLearningResourceBundles,
+  fetchLearningResourceReviewQueue,
+  generateLearningResourcesStream,
+  reviewLearningResourceBundle,
   submitLearningResourceFeedback,
+  submitLearningResourceForReview,
 } from "../shared/api/learningResources";
 import { OpenCourseStudio } from "./OpenCourseStudio";
 import type { ChatMessage, ChatResponse } from "../shared/types/agent";
@@ -104,6 +109,8 @@ import type {
   LearningResourceBundle,
   LearningResourceFeedbackResponse,
   LearningResourceGeneratePayload,
+  LearningResourceProgressEvent,
+  LearningResourceReviewQueueResponse,
 } from "../shared/types/learningResources";
 import type {
   LearningTask,
@@ -521,7 +528,11 @@ export function Dashboard() {
   const [plan, setPlan] = useState<LearningPlan | null>(null);
   const [planRevisionLoading, setPlanRevisionLoading] = useState(false);
   const [resourceBundle, setResourceBundle] = useState<LearningResourceBundle | null>(null);
+  const [resourceHistory, setResourceHistory] = useState<LearningResourceBundle[]>([]);
+  const [resourceReviewQueue, setResourceReviewQueue] =
+    useState<LearningResourceReviewQueueResponse | null>(null);
   const [resourceLoading, setResourceLoading] = useState(false);
+  const [resourceProgress, setResourceProgress] = useState<LearningResourceProgressEvent[]>([]);
   const [competitions, setCompetitions] = useState<CompetitionRecommendResponse | null>(null);
   const [competitionPreparation, setCompetitionPreparation] =
     useState<CompetitionPreparationPlan | null>(null);
@@ -658,12 +669,14 @@ export function Dashboard() {
       competitionCatalogData,
       teamStatusData,
       taskData,
+      resourceHistoryData,
     ] = await Promise.all([
       fetchGrowthProfile(studentId, token),
       fetchLearningPlans(studentId, token),
       fetchCompetitionCatalog(),
       fetchTeamPoolStatus(studentId, token),
       fetchStudentTasks(studentId, token),
+      fetchLearningResourceBundles(studentId, token),
     ]);
     setProfile(profileData);
     setProfileEvidence(null);
@@ -675,6 +688,8 @@ export function Dashboard() {
     setTeamRequest(null);
     setTeamStatus(teamStatusData);
     setTaskList(taskData);
+    setResourceHistory(resourceHistoryData.bundles);
+    setResourceBundle(resourceHistoryData.bundles[0] ?? null);
   }
 
   useEffect(() => {
@@ -771,6 +786,7 @@ export function Dashboard() {
           profileEvidence,
           plan,
           resourceBundle,
+          resourceHistory,
           competitionCatalog,
           competitions,
           competitionPreparation,
@@ -787,11 +803,15 @@ export function Dashboard() {
           taskSaveResult,
           planCreateLoading: planRevisionLoading,
           resourceLoading,
+          resourceProgress,
           onRevisePlan: handleRevisePlan,
           onOpenProfile: () => setMode("profile"),
           onGeneratePlan: handleGeneratePlan,
           onGenerateResources: handleGenerateResources,
           onResourceFeedback: handleResourceFeedback,
+          onSelectResourceBundle: setResourceBundle,
+          onSubmitResourceReview: handleSubmitResourceReview,
+          onDownloadResourceAsset: handleDownloadResourceAsset,
           onGenerateCompetition: handleGenerateCompetition,
           onGenerateTeam: handleGenerateTeam,
           onUpdateTeamStatus: handleUpdateTeamStatus,
@@ -857,16 +877,23 @@ export function Dashboard() {
         return;
       }
       if (mode === "teacher" && dashboard) {
-        const [nextDashboard, nextAssignments, nextCandidateScreening] = await Promise.all([
+        const [
+          nextDashboard,
+          nextAssignments,
+          nextCandidateScreening,
+          nextResourceReviewQueue,
+        ] = await Promise.all([
           fetchAssignmentDashboardById(dashboard.assignment_id, currentToken),
           fetchAssignments(currentToken),
           currentAccount?.role === "student"
             ? Promise.resolve(null)
             : screenTeacherCandidates(currentToken),
+          fetchLearningResourceReviewQueue(currentToken),
         ]);
         setDashboard(nextDashboard);
         setAssignments(nextAssignments.assignments);
         setCandidateScreening(nextCandidateScreening);
+        setResourceReviewQueue(nextResourceReviewQueue);
         setTeacherSelectedReport(null);
         return;
       }
@@ -934,13 +961,19 @@ export function Dashboard() {
     }
     setReport(nextReport);
     if (session.account.role === "teacher" || session.account.role === "admin") {
-      const nextDashboard = await fetchAssignmentDashboard(session.token);
-      const nextCandidateScreening = await screenTeacherCandidates(session.token);
+      const [nextDashboard, nextCandidateScreening, nextResourceReviewQueue] =
+        await Promise.all([
+          fetchAssignmentDashboard(session.token),
+          screenTeacherCandidates(session.token),
+          fetchLearningResourceReviewQueue(session.token),
+        ]);
       setDashboard(nextDashboard);
       setCandidateScreening(nextCandidateScreening);
+      setResourceReviewQueue(nextResourceReviewQueue);
       setTeacherSelectedReport(null);
     } else {
       setCandidateScreening(null);
+      setResourceReviewQueue(null);
     }
     if (session.account.role === "student") {
       await loadStudentWorkspace(session.account, session.token);
@@ -1234,9 +1267,16 @@ export function Dashboard() {
   async function handleGenerateResources(payload: LearningResourceGeneratePayload) {
     try {
       setResourceLoading(true);
+      setResourceProgress([]);
       setError(null);
-      const generated = await generateLearningResources(activeStudentId, payload, currentToken);
+      const generated = await generateLearningResourcesStream(
+        activeStudentId,
+        payload,
+        (event) => setResourceProgress((current) => [...current, event]),
+        currentToken,
+      );
       setResourceBundle(generated);
+      setResourceHistory((current) => [generated, ...current]);
       setMode("growth");
       setGrowthInitialSection("resources");
       pushNotice("success", "个性化资源已生成", `${generated.resources.length} 类资源已通过协同工作流生成`);
@@ -1263,6 +1303,53 @@ export function Dashboard() {
     setProfile(updatedProfile);
     pushNotice("success", "学习结果已回流画像", result.updated_dimensions.join(" / "));
     return result;
+  }
+
+  async function handleSubmitResourceReview(recordId: string) {
+    const updated = await submitLearningResourceForReview(
+      activeStudentId,
+      recordId,
+      currentToken,
+    );
+    setResourceBundle(updated);
+    setResourceHistory((current) =>
+      current.map((item) => item.record_id === recordId ? updated : item),
+    );
+    pushNotice("success", "已提交教师审核", `${updated.topic} · V${updated.version}`);
+  }
+
+  async function handleDownloadResourceAsset(recordId: string, format: "svg" | "pptx" | "mp3") {
+    try {
+      await downloadLearningResourceAsset(recordId, format, currentToken);
+      pushNotice(
+        "success",
+        format === "svg" ? "思维导图已导出" : format === "pptx" ? "学习课件已导出" : "语音讲解已导出",
+        format === "svg" ? "SVG 文件可直接用浏览器打开" : format === "pptx" ? "PPTX 文件可直接编辑和放映" : "MP3 文件由讯飞在线语音合成生成",
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "资源文件导出失败");
+    }
+  }
+
+  async function handleTeacherResourceReview(
+    bundle: LearningResourceBundle,
+    decision: "approved" | "rejected",
+    comment: string,
+  ) {
+    await reviewLearningResourceBundle(
+      bundle.student_id,
+      bundle.record_id,
+      decision,
+      comment,
+      currentToken,
+    );
+    const queue = await fetchLearningResourceReviewQueue(currentToken);
+    setResourceReviewQueue(queue);
+    pushNotice(
+      "success",
+      decision === "approved" ? "资源审核已通过" : "资源已退回",
+      `${bundle.topic} · V${bundle.version}`,
+    );
   }
 
   async function handleGenerateCompetition() {
@@ -1889,12 +1976,14 @@ export function Dashboard() {
             reportLoading={teacherReportLoading}
             reportExportLoading={reportExportLoading}
             reportExportResult={reportExportResult}
+            resourceReviewQueue={resourceReviewQueue}
             onCreateAssignment={handleCreateAssignment}
             onSelectAssignment={handleSelectAssignment}
             onExportAssignment={handleExportAssignment}
             onExportReport={handleExportReport}
             onArchiveUpload={handleArchiveUpload}
             onSelectReport={handleSelectTeacherReport}
+            onReviewResource={handleTeacherResourceReview}
           />
         )}
 
@@ -2454,12 +2543,14 @@ function TeacherDashboard({
   reportLoading,
   reportExportLoading,
   reportExportResult,
+  resourceReviewQueue,
   onCreateAssignment,
   onSelectAssignment,
   onExportAssignment,
   onExportReport,
   onArchiveUpload,
   onSelectReport,
+  onReviewResource,
 }: {
   dashboard: AssignmentDashboard;
   assignments: AssignmentItem[];
@@ -2473,12 +2564,18 @@ function TeacherDashboard({
   reportLoading: boolean;
   reportExportLoading: boolean;
   reportExportResult: string | null;
+  resourceReviewQueue: LearningResourceReviewQueueResponse | null;
   onCreateAssignment: (payload: AssignmentCreatePayload) => void;
   onSelectAssignment: (assignmentId: string) => void;
   onExportAssignment: () => void;
   onExportReport: (report: AssignmentReport) => void;
   onArchiveUpload: (payload: AssignmentSubmissionPayload) => void;
   onSelectReport: (assignmentId: string, studentId: string) => void;
+  onReviewResource: (
+    bundle: LearningResourceBundle,
+    decision: "approved" | "rejected",
+    comment: string,
+  ) => void;
 }) {
   const [reportQuery, setReportQuery] = useState("");
   const [scoreFilter, setScoreFilter] = useState<TeacherReportScoreFilter>("all");
@@ -2486,6 +2583,7 @@ function TeacherDashboard({
   const [reportSort, setReportSort] = useState<TeacherReportSort>("score_asc");
   const [reportPage, setReportPage] = useState(1);
   const [reportPageSize, setReportPageSize] = useState(10);
+  const [resourceReviewComments, setResourceReviewComments] = useState<Record<string, string>>({});
   const statuses = Array.from(new Set(dashboard.reports.map((report) => report.status)));
   const filteredReports = dashboard.reports
     .filter((summary) => {
@@ -2584,6 +2682,61 @@ function TeacherDashboard({
             <small>{dashboard.teaching_suggestions.length} 条教学建议</small>
           </article>
         </div>
+      </section>
+
+      <section className="panel resource-review-queue">
+        <div className="panel-header">
+          <div>
+            <span className="section-label">学习资源审核</span>
+            <h2>学生提交的个性化资源版本</h2>
+          </div>
+          <span className="muted">{resourceReviewQueue?.total ?? 0} 个待审核版本</span>
+        </div>
+        {resourceReviewQueue?.bundles.length ? (
+          <div className="resource-review-list">
+            {resourceReviewQueue.bundles.map((bundle) => (
+              <article key={bundle.record_id}>
+                <div>
+                  <strong>{bundle.topic} · V{bundle.version}</strong>
+                  <span>{bundle.student_id} · {bundle.course_name}</span>
+                  <small>{bundle.resources.length} 类资源 · {bundle.generation_provider}</small>
+                </div>
+                <textarea
+                  rows={2}
+                  value={resourceReviewComments[bundle.record_id] ?? "内容完整，符合当前学习路径。"}
+                  onChange={(event) => setResourceReviewComments((current) => ({
+                    ...current,
+                    [bundle.record_id]: event.target.value,
+                  }))}
+                />
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => onReviewResource(
+                      bundle,
+                      "rejected",
+                      resourceReviewComments[bundle.record_id] ?? "请根据教师意见修改后重新提交。",
+                    )}
+                  >
+                    退回修改
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onReviewResource(
+                      bundle,
+                      "approved",
+                      resourceReviewComments[bundle.record_id] ?? "内容完整，审核通过。",
+                    )}
+                  >
+                    审核通过
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        ) : (
+          <p className="muted">当前没有等待教师审核的学习资源。</p>
+        )}
       </section>
 
       <section className="summary-strip">
@@ -5087,6 +5240,7 @@ function GrowthPath({
   profileEvidence,
   plan,
   resourceBundle,
+  resourceHistory,
   competitionCatalog,
   competitions,
   competitionPreparation,
@@ -5103,11 +5257,15 @@ function GrowthPath({
   taskSaveResult,
   planCreateLoading,
   resourceLoading,
+  resourceProgress,
   onRevisePlan,
   onOpenProfile,
   onGeneratePlan,
   onGenerateResources,
   onResourceFeedback,
+  onSelectResourceBundle,
+  onSubmitResourceReview,
+  onDownloadResourceAsset,
   onGenerateCompetition,
   onGenerateTeam,
   onUpdateTeamStatus,
@@ -5119,6 +5277,7 @@ function GrowthPath({
   profileEvidence: ProfileEvidence | null;
   plan: LearningPlan | null;
   resourceBundle: LearningResourceBundle | null;
+  resourceHistory: LearningResourceBundle[];
   competitionCatalog: CompetitionCatalogResponse;
   competitions: CompetitionRecommendResponse | null;
   competitionPreparation: CompetitionPreparationPlan | null;
@@ -5135,6 +5294,7 @@ function GrowthPath({
   taskSaveResult: string | null;
   planCreateLoading: boolean;
   resourceLoading: boolean;
+  resourceProgress: LearningResourceProgressEvent[];
   onRevisePlan: (feedback: string) => void;
   onOpenProfile: () => void;
   onGeneratePlan: () => void;
@@ -5144,6 +5304,9 @@ function GrowthPath({
     resourceId: string,
     correctRate?: number,
   ) => Promise<LearningResourceFeedbackResponse>;
+  onSelectResourceBundle: (bundle: LearningResourceBundle) => void;
+  onSubmitResourceReview: (recordId: string) => void;
+  onDownloadResourceAsset: (recordId: string, format: "svg" | "pptx" | "mp3") => void;
   onGenerateCompetition: () => void;
   onGenerateTeam: () => void;
   onUpdateTeamStatus: (enabled: boolean) => void;
@@ -5157,13 +5320,18 @@ function GrowthPath({
   const [resourceTopic, setResourceTopic] = useState("RAG 检索增强生成");
   const [resourceGoal, setResourceGoal] = useState("理解 RAG 工作流并完成一个带引用的问答原型");
   const [resourceStyle, setResourceStyle] = useState("图解 + 代码实践");
-  const [resourceDifficulty, setResourceDifficulty] = useState("进阶");
+  const [resourceDifficulty, setResourceDifficulty] = useState("自动");
+  const [resourcePlanWeek, setResourcePlanWeek] = useState(plan?.tasks[0]?.week ?? 1);
   const [completedResourceIds, setCompletedResourceIds] = useState<string[]>([]);
   const [resourceFeedbackNote, setResourceFeedbackNote] = useState<string | null>(null);
   const [resourceScores, setResourceScores] = useState<Record<string, number>>({});
+  const latestResourceProgress = resourceProgress[resourceProgress.length - 1];
   useEffect(() => {
     setActiveSection(initialSection);
   }, [initialSection]);
+  useEffect(() => {
+    if (plan?.tasks.length) setResourcePlanWeek(plan.tasks[0].week);
+  }, [plan?.plan_id]);
   const profileAverage = profile.dimensions.length
     ? Math.round(
         profile.dimensions.reduce((sum, dimension) => sum + dimension.score, 0) /
@@ -5285,6 +5453,8 @@ function GrowthPath({
       learning_goal: resourceGoal.trim(),
       preferred_style: resourceStyle,
       difficulty: resourceDifficulty,
+      plan_id: plan?.plan_id,
+      plan_week: plan ? resourcePlanWeek : undefined,
     });
   }
 
@@ -5545,6 +5715,31 @@ function GrowthPath({
 
   const renderResourceSection = () => (
     <>
+      {resourceHistory.length > 0 && (
+        <section className="panel resource-history-panel">
+          <div className="panel-header">
+            <div>
+              <span className="section-label">资源历史与版本</span>
+              <h2>恢复、比较并提交指定版本</h2>
+            </div>
+            <span className="muted">{resourceHistory.length} 个生成版本</span>
+          </div>
+          <div className="resource-history-list">
+            {resourceHistory.map((item) => (
+              <button
+                type="button"
+                className={item.record_id === resourceBundle?.record_id ? "active" : ""}
+                key={item.record_id}
+                onClick={() => onSelectResourceBundle(item)}
+              >
+                <strong>{item.topic} · V{item.version}</strong>
+                <span>{item.generated_at ? new Date(item.generated_at).toLocaleString() : "未记录时间"}</span>
+                <small>{item.review_status} · {item.generation_provider}</small>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
       <section className="panel resource-generator-panel">
         <div className="panel-header">
           <div>
@@ -5577,15 +5772,48 @@ function GrowthPath({
           <label>
             <span>目标难度</span>
             <select value={resourceDifficulty} onChange={(event) => setResourceDifficulty(event.target.value)}>
+              <option>自动</option>
               <option>基础</option>
               <option>进阶</option>
               <option>挑战</option>
+            </select>
+          </label>
+          <label className="wide-field">
+            <span>绑定学习路径节点</span>
+            <select
+              value={resourcePlanWeek}
+              disabled={!plan}
+              onChange={(event) => setResourcePlanWeek(Number(event.target.value))}
+            >
+              {plan?.tasks.map((task) => (
+                <option key={task.week} value={task.week}>
+                  第 {task.week} 周 · {task.title}
+                </option>
+              )) ?? <option value={1}>请先生成学习计划</option>}
             </select>
           </label>
         </div>
         <button type="button" onClick={submitResourceGeneration} disabled={resourceLoading}>
           {resourceLoading ? "画像分析与资源生成中…" : "启动多 Agent 协同生成"}
         </button>
+        {resourceProgress.length > 0 && (
+          <div className="resource-live-progress" aria-live="polite">
+            <div>
+              <strong>{latestResourceProgress?.message}</strong>
+              <span>{latestResourceProgress?.progress ?? 0}%</span>
+            </div>
+            <div className="profile-progress-track">
+              <i style={{ width: `${latestResourceProgress?.progress ?? 0}%` }} />
+            </div>
+            <div>
+              {resourceProgress.slice(-6).map((event, index) => (
+                <small key={`${event.type}-${event.step}-${event.attempt}-${index}`}>
+                  {event.agent_name ? `${event.agent_name} · ` : ""}{event.message}
+                </small>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       {resourceBundle ? (
@@ -5600,10 +5828,68 @@ function GrowthPath({
                 {resourceBundle.safety_review.passed ? "可信审校通过" : "需要教师复核"}
                 {` · ${resourceBundle.generation_provider}`}
               </span>
+              {(resourceBundle.review_status === "draft" || resourceBundle.review_status === "rejected") && (
+                <button
+                  type="button"
+                  onClick={() => onSubmitResourceReview(resourceBundle.record_id)}
+                >
+                  {resourceBundle.review_status === "rejected" ? "修改后重新提交" : "提交教师审核"}
+                </button>
+              )}
             </div>
             <div className="resource-basis-list">
               {resourceBundle.personalization_basis.map((item) => <small key={item}>{item}</small>)}
             </div>
+            <div className="resource-feedback-actions">
+              <button
+                type="button"
+                onClick={() => onDownloadResourceAsset(resourceBundle.record_id, "svg")}
+              >
+                下载 SVG 导图
+              </button>
+              <button
+                type="button"
+                onClick={() => onDownloadResourceAsset(resourceBundle.record_id, "pptx")}
+              >
+                下载 PPTX 课件
+              </button>
+              <button
+                type="button"
+                onClick={() => onDownloadResourceAsset(resourceBundle.record_id, "mp3")}
+              >
+                生成讯飞 MP3 讲解
+              </button>
+            </div>
+            {resourceBundle.path_binding && (
+              <InlineNotice
+                label={`已绑定第 ${resourceBundle.path_binding.week} 周学习节点`}
+                text={`${resourceBundle.path_binding.task_title}：${resourceBundle.path_binding.task_outcome}`}
+              />
+            )}
+            {resourceBundle.recommendation && (
+              <InlineNotice
+                label={`自动推荐：${resourceBundle.recommendation.recommended_difficulty}`}
+                text={resourceBundle.recommendation.reason}
+              />
+            )}
+            {resourceBundle.model_usage.call_count > 0 && (
+              <InlineNotice
+                label={`模型调用审计：${resourceBundle.model_usage.call_count} 次调用`}
+                text={`成功 ${resourceBundle.model_usage.successful_calls} 次 · 失败 ${resourceBundle.model_usage.failed_calls} 次 · 估算输入/输出 Token ${resourceBundle.model_usage.estimated_input_tokens}/${resourceBundle.model_usage.estimated_output_tokens} · 总耗时 ${resourceBundle.model_usage.duration_ms} ms`}
+              />
+            )}
+            {(resourceBundle.safety_review.findings.length > 0 || resourceBundle.safety_review.redacted_count > 0) && (
+              <InlineNotice
+                label={`内容安全：${resourceBundle.safety_review.risk_level} 风险`}
+                text={`${resourceBundle.safety_review.findings.join("；") || "未命中风险"} · 已脱敏 ${resourceBundle.safety_review.redacted_count} 处 · ${resourceBundle.safety_review.policy_version}`}
+              />
+            )}
+            {resourceBundle.teacher_review && (
+              <InlineNotice
+                label={resourceBundle.teacher_review.decision === "approved" ? "教师审核通过" : "教师退回修改"}
+                text={`${resourceBundle.teacher_review.reviewer_name}：${resourceBundle.teacher_review.comment}`}
+              />
+            )}
             {resourceBundle.fallback_reason && (
               <p className="plan-revision-note">{resourceBundle.fallback_reason}</p>
             )}

@@ -6,6 +6,7 @@ from app.models.knowledge import KnowledgeChunk, KnowledgeDocument, KnowledgeDoc
 from app.models.learning_resource import (
     LearningResourceBundleRecord,
     LearningResourceInteractionRecord,
+    ModelCallAuditRecord,
 )
 from app.models.plan import (
     Competition,
@@ -42,6 +43,7 @@ __all__ = [
     "LearningPlan",
     "LearningResourceBundleRecord",
     "LearningResourceInteractionRecord",
+    "ModelCallAuditRecord",
     "LearningTaskRecord",
     "Rubric",
     "Submission",

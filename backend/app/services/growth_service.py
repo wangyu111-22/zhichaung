@@ -25,17 +25,17 @@ from app.schemas.growth import (
     CompetitionRecommendRequest,
     CompetitionRecommendResponse,
     GrowthProfileResponse,
-    LearningPlanRequest,
     LearningPlanListResponse,
+    LearningPlanRequest,
     LearningPlanResponse,
     LearningPlanRevisionRequest,
     PlanTask,
     ProfileEvidence,
     ProfileEvidenceCreate,
-    TeamCandidate,
     TeacherCandidate,
     TeacherCandidateScreenRequest,
     TeacherCandidateScreenResponse,
+    TeamCandidate,
     TeamPoolStatus,
     TeamPoolStatusUpdate,
     TeamRecommendRequest,
@@ -418,7 +418,7 @@ class GrowthService:
         raw = (
             f"{student_id}:{payload.dimension}:{payload.source_type}:"
             f"{payload.source_title}:{payload.evidence_text}"
-        ).encode("utf-8")
+        ).encode()
         return f"evidence_{student_id}_manual_{sha1(raw).hexdigest()[:10]}"
 
     def _evidence_record_from_schema(
@@ -1175,7 +1175,7 @@ class GrowthService:
     def _team_recommendation_id(self, payload: TeamRecommendRequest) -> str:
         raw = (
             f"{payload.student_id}:{payload.team_request_id or ''}:{payload.project_goal}"
-        ).encode("utf-8")
+        ).encode()
         return f"team_rec_{sha1(raw).hexdigest()[:12]}"
 
     def _team_candidates(self) -> list[TeamCandidate]:

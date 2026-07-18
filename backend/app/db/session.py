@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 
+
 def _project_root() -> Path:
     backend_root = Path(__file__).resolve().parents[2]
     repo_root = backend_root.parent

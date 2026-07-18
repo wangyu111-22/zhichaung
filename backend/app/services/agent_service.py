@@ -1,5 +1,5 @@
-from app.schemas.agent import ChatRequest, ChatResponse, Citation
 from app.rag.pipeline import RagPipeline
+from app.schemas.agent import ChatRequest, ChatResponse, Citation
 
 
 class AgentService:

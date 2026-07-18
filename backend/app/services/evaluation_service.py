@@ -313,14 +313,14 @@ class EvaluationService:
         self.db.commit()
 
     def _case_id(self, payload: EvaluationCaseCreate) -> str:
-        raw = f"{payload.scenario}:{payload.input_question}".encode("utf-8")
+        raw = f"{payload.scenario}:{payload.input_question}".encode()
         return f"eval_custom_{sha1(raw).hexdigest()[:10]}"
 
     def _record_id(self, payload: EvaluationRecordCreate) -> str:
         raw = (
             f"{payload.case_id}:{payload.scenario}:{payload.input_question}:"
             f"{payload.system_output}"
-        ).encode("utf-8")
+        ).encode()
         return f"record_custom_{sha1(raw).hexdigest()[:10]}"
 
     def _case_record(

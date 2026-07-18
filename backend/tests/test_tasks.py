@@ -4,7 +4,12 @@ from sqlalchemy.orm import sessionmaker
 
 from app.main import app
 from app.models.task import AgentTask
-from app.schemas.tasks import AgentTaskCreateRequest, LearningTaskUpdateRequest, ReviewRequest, SaveTaskRequest
+from app.schemas.tasks import (
+    AgentTaskCreateRequest,
+    LearningTaskUpdateRequest,
+    ReviewRequest,
+    SaveTaskRequest,
+)
 from app.services.task_service import TaskService
 
 
