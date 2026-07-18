@@ -53,6 +53,7 @@ class LearningResourceBundle(BaseModel):
     agent_trace: list[ResourceAgentTrace] = Field(default_factory=list)
     resources: list[GeneratedLearningResource] = Field(default_factory=list)
     safety_review: ResourceSafetyReview
+    generation_provider: str = "template"
+    fallback_reason: str | None = None
     generation_status: str = "completed"
     ai_generated: bool = True
-

@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -19,6 +19,19 @@ class Settings(BaseSettings):
     vector_store_path: str = Field(default="./data/local/chroma", alias="VECTOR_STORE_PATH")
     storage_root: str = Field(default="./data/local/uploads", alias="STORAGE_ROOT")
     llm_provider: str = Field(default="mock", alias="LLM_PROVIDER")
+    xfyun_spark_api_password: SecretStr = Field(
+        default=SecretStr(""),
+        alias="XFYUN_SPARK_API_PASSWORD",
+    )
+    xfyun_spark_endpoint: str = Field(
+        default="https://spark-api-open.xf-yun.com/v1/chat/completions",
+        alias="XFYUN_SPARK_ENDPOINT",
+    )
+    xfyun_spark_model: str = Field(default="lite", alias="XFYUN_SPARK_MODEL")
+    xfyun_spark_timeout_seconds: int = Field(
+        default=60,
+        alias="XFYUN_SPARK_TIMEOUT_SECONDS",
+    )
     embedding_provider: str = Field(default="mock", alias="EMBEDDING_PROVIDER")
     jwt_secret: str = Field(default="dev-secret", alias="JWT_SECRET")
     school_identity_shared_secret: str = Field(

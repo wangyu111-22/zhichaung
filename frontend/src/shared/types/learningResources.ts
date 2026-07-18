@@ -47,7 +47,8 @@ export type LearningResourceBundle = {
     checks: string[];
     warnings: string[];
   };
+  generation_provider: string;
+  fallback_reason?: string | null;
   generation_status: string;
   ai_generated: boolean;
 };
-

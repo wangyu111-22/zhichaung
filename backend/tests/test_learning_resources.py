@@ -36,6 +36,8 @@ def test_generate_six_personalized_resources_with_agent_trace() -> None:
     assert all(item["agent_name"] for item in data["resources"])
     assert all(item["citations"] for item in data["resources"])
     assert data["safety_review"]["passed"] is True
+    assert data["generation_provider"] == "template"
+    assert data["fallback_reason"] is None
     assert data["ai_generated"] is True
 
 

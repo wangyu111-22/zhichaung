@@ -599,7 +599,7 @@ X-School-Identity-Secret: <shared-secret>
 - `resources`：讲解、导图、练习、阅读、代码和项目任务书六类资源。
 - `safety_review`：引用覆盖、资源完整性、内容安全与教师复核提示。
 
-当前接口提供可复现的结构化模板原型，尚未接入真实讯飞模型和资源持久化，不应将其描述为已完成的生产级多模态生成。
+当前接口支持两种运行方式：默认使用可复现模板；配置 `LLM_PROVIDER=xfyun_spark` 和 `XFYUN_SPARK_API_PASSWORD` 后调用讯飞星火 HTTP 接口。模型输出必须通过六类资源结构校验，否则自动回退模板并在 `fallback_reason` 中说明。资源持久化和多模态生成尚未完成。
 
 ## 6. 学习路径
 

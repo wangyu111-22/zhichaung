@@ -5410,11 +5410,15 @@ function GrowthPath({
               </div>
               <span className={resourceBundle.safety_review.passed ? "status-ready" : "status-warning"}>
                 {resourceBundle.safety_review.passed ? "可信审校通过" : "需要教师复核"}
+                {` · ${resourceBundle.generation_provider}`}
               </span>
             </div>
             <div className="resource-basis-list">
               {resourceBundle.personalization_basis.map((item) => <small key={item}>{item}</small>)}
             </div>
+            {resourceBundle.fallback_reason && (
+              <p className="plan-revision-note">{resourceBundle.fallback_reason}</p>
+            )}
             <div className="resource-agent-trace">
               {resourceBundle.agent_trace.map((trace) => (
                 <article key={`${trace.step}-${trace.agent_name}`}>
