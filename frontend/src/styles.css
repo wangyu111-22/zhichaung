@@ -4185,6 +4185,94 @@ h1 {
   margin-top: 0;
 }
 
+.profile-interview-panel {
+  margin-bottom: 24px;
+  padding: 20px;
+  border: 1px solid rgba(35, 131, 226, 0.2);
+  border-radius: 18px;
+  background: linear-gradient(135deg, rgba(35, 131, 226, 0.08), rgba(52, 211, 153, 0.06));
+}
+
+.profile-interview-thread {
+  display: grid;
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.profile-interview-thread p {
+  display: grid;
+  gap: 4px;
+  max-width: 88%;
+  margin: 0;
+  padding: 10px 13px;
+  border-radius: 14px;
+  background: var(--surface, #fff);
+}
+
+.profile-interview-thread p.user {
+  justify-self: end;
+  background: rgba(35, 131, 226, 0.12);
+}
+
+.profile-interview-thread span,
+.profile-interview-suggestion p,
+.profile-interview-preview dd {
+  color: var(--muted, #657184);
+}
+
+.profile-interview-input {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: end;
+}
+
+.profile-interview-input textarea {
+  width: 100%;
+  resize: vertical;
+}
+
+.profile-interview-suggestion {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  border-radius: 14px;
+  background: rgba(52, 211, 153, 0.07);
+}
+
+.profile-interview-suggestion > div:first-child,
+.profile-interview-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.profile-interview-preview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 0;
+}
+
+.profile-interview-preview div {
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.profile-interview-preview dt {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.profile-interview-preview dd {
+  margin: 5px 0 0;
+  font-size: 13px;
+}
+
 .resource-generator-panel {
   display: grid;
   gap: 18px;
@@ -4282,6 +4370,28 @@ h1 {
   color: var(--ink);
   font-family: inherit;
   line-height: 1.65;
+}
+
+.resource-feedback-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  align-items: center;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(101, 113, 132, 0.16);
+}
+
+.resource-feedback-actions label {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted, #657184);
+}
+
+.resource-feedback-actions input {
+  width: 64px;
 }
 
 .status-ready,

@@ -3,6 +3,10 @@ from app.models.assignment import Assignment, AssignmentReport, Rubric, Submissi
 from app.models.course import ClassGroup, Course, CourseMembership, StudentAcademicProfile
 from app.models.evaluation import EvaluationCaseRecord, EvaluationRecordItem
 from app.models.knowledge import KnowledgeChunk, KnowledgeDocument, KnowledgeDocumentVersionRecord
+from app.models.learning_resource import (
+    LearningResourceBundleRecord,
+    LearningResourceInteractionRecord,
+)
 from app.models.plan import (
     Competition,
     LearningPlan,
@@ -10,7 +14,12 @@ from app.models.plan import (
     TeamRecommendation,
     TeamRequestRecord,
 )
-from app.models.profile import CapabilityEvidence, CapabilityProfile, StudentProfileRecord
+from app.models.profile import (
+    CapabilityEvidence,
+    CapabilityProfile,
+    ProfileInterviewRecord,
+    StudentProfileRecord,
+)
 from app.models.task import AgentTask, LearningTaskRecord
 from app.models.user import User
 
@@ -20,6 +29,7 @@ __all__ = [
     "AssignmentReport",
     "CapabilityEvidence",
     "CapabilityProfile",
+    "ProfileInterviewRecord",
     "ClassGroup",
     "Competition",
     "Course",
@@ -30,6 +40,8 @@ __all__ = [
     "KnowledgeDocument",
     "KnowledgeDocumentVersionRecord",
     "LearningPlan",
+    "LearningResourceBundleRecord",
+    "LearningResourceInteractionRecord",
     "LearningTaskRecord",
     "Rubric",
     "Submission",

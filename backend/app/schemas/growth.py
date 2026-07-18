@@ -48,6 +48,39 @@ class BasicProfileUpsert(BaseModel):
     github_url: str | None = "https://github.com/school-projects/zhichuang-agent"
 
 
+class ProfileInterviewMessage(BaseModel):
+    role: str
+    content: str
+
+
+class ProfileInterviewRequest(BaseModel):
+    message: str = Field(min_length=2, max_length=3000)
+    history: list[ProfileInterviewMessage] = Field(default_factory=list, max_length=20)
+
+
+class ProfileInterviewEvidenceSuggestion(BaseModel):
+    dimension: str
+    evidence_text: str
+    confidence: float
+
+
+class ProfileInterviewResponse(BaseModel):
+    interview_id: str
+    student_id: str
+    assistant_message: str
+    proposed_profile: BasicProfileUpsert
+    changed_fields: list[str] = Field(default_factory=list)
+    evidence_suggestions: list[ProfileInterviewEvidenceSuggestion] = Field(
+        default_factory=list
+    )
+    extraction_provider: str
+    needs_confirmation: bool = True
+
+
+class ProfileInterviewConfirmRequest(BaseModel):
+    accepted: bool = True
+
+
 class GrowthProfileResponse(BaseModel):
     student_id: str
     student_name: str
@@ -59,6 +92,13 @@ class GrowthProfileResponse(BaseModel):
     risks: list[str]
     next_actions: list[str]
     ai_generated: bool = True
+
+
+class ProfileInterviewConfirmResponse(BaseModel):
+    interview_id: str
+    status: str
+    accepted_evidence_count: int
+    profile: GrowthProfileResponse
 
 
 class ProfileEvidenceCreate(BaseModel):

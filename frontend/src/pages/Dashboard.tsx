@@ -21,6 +21,7 @@ import {
   fetchLocalAccounts,
 } from "../shared/api/auth";
 import {
+  confirmProfileInterview,
   createTeamRequest,
   fetchCompetitionCatalog,
   fetchTeamPoolStatus,
@@ -31,6 +32,7 @@ import {
   recommendCompetitions,
   recommendTeam,
   reviseLearningPlan,
+  runProfileInterview,
   screenTeacherCandidates,
   updateTeamPoolStatus,
   upsertBasicProfile,
@@ -50,7 +52,10 @@ import {
   updateKnowledgeDocument,
 } from "../shared/api/knowledge";
 import { fetchStudentTasks, generateReview, saveTask, updateLearningTask } from "../shared/api/tasks";
-import { generateLearningResources } from "../shared/api/learningResources";
+import {
+  generateLearningResources,
+  submitLearningResourceFeedback,
+} from "../shared/api/learningResources";
 import { OpenCourseStudio } from "./OpenCourseStudio";
 import type { ChatMessage, ChatResponse } from "../shared/types/agent";
 import type {
@@ -79,6 +84,8 @@ import type {
   GrowthProfile,
   LearningPlan,
   ProfileEvidence,
+  ProfileInterviewMessage,
+  ProfileInterviewSuggestion,
   TeacherCandidateScreenResponse,
   TeamPoolStatus,
   TeamRecommendResponse,
@@ -95,6 +102,7 @@ import type {
 import type { ViewMode } from "../shared/types/navigation";
 import type {
   LearningResourceBundle,
+  LearningResourceFeedbackResponse,
   LearningResourceGeneratePayload,
 } from "../shared/types/learningResources";
 import type {
@@ -783,6 +791,7 @@ export function Dashboard() {
           onOpenProfile: () => setMode("profile"),
           onGeneratePlan: handleGeneratePlan,
           onGenerateResources: handleGenerateResources,
+          onResourceFeedback: handleResourceFeedback,
           onGenerateCompetition: handleGenerateCompetition,
           onGenerateTeam: handleGenerateTeam,
           onUpdateTeamStatus: handleUpdateTeamStatus,
@@ -1236,6 +1245,24 @@ export function Dashboard() {
     } finally {
       setResourceLoading(false);
     }
+  }
+
+  async function handleResourceFeedback(
+    bundleId: string,
+    resourceId: string,
+    correctRate?: number,
+  ): Promise<LearningResourceFeedbackResponse> {
+    const result = await submitLearningResourceFeedback(
+      activeStudentId,
+      bundleId,
+      resourceId,
+      currentToken,
+      correctRate,
+    );
+    const updatedProfile = await fetchGrowthProfile(activeStudentId, currentToken);
+    setProfile(updatedProfile);
+    pushNotice("success", "学习结果已回流画像", result.updated_dimensions.join(" / "));
+    return result;
   }
 
   async function handleGenerateCompetition() {
@@ -1969,6 +1996,11 @@ export function Dashboard() {
             saving={profileSaving}
             accountLoading={accountLoginLoading || sessionLoading}
             onSaveProfile={handleSaveProfile}
+            onProfileUpdated={(updatedProfile) => {
+              setProfile(updatedProfile);
+              setPlan(null);
+              setResourceBundle(null);
+            }}
             onLocalAccountChange={handleLocalAccountChange}
             onLogout={handleLogout}
           />
@@ -2218,6 +2250,7 @@ function ProfileCenter({
   saving,
   accountLoading,
   onSaveProfile,
+  onProfileUpdated,
   onLocalAccountChange,
   onLogout,
 }: {
@@ -2229,6 +2262,7 @@ function ProfileCenter({
   saving: boolean;
   accountLoading: boolean;
   onSaveProfile: (payload: BasicProfilePayload) => void;
+  onProfileUpdated: (profile: GrowthProfile) => void;
   onLocalAccountChange: (userId: string) => void;
   onLogout: () => void;
 }) {
@@ -2311,6 +2345,11 @@ function ProfileCenter({
                 <h2>学习目标与能力证据</h2>
               </div>
             </div>
+            <ProfileInterviewPanel
+              studentId={profile.student_id}
+              token={token}
+              onProfileUpdated={onProfileUpdated}
+            />
             <BasicProfileEditor profile={profile} saving={saving} onSave={onSaveProfile} />
           </article>
         ) : (
@@ -4763,6 +4802,131 @@ function KnowledgeAssistant({
   );
 }
 
+function ProfileInterviewPanel({
+  studentId,
+  token,
+  onProfileUpdated,
+}: {
+  studentId: string;
+  token: string;
+  onProfileUpdated: (profile: GrowthProfile) => void;
+}) {
+  const [message, setMessage] = useState("");
+  const [history, setHistory] = useState<ProfileInterviewMessage[]>([]);
+  const [suggestion, setSuggestion] = useState<ProfileInterviewSuggestion | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submitInterview() {
+    if (!message.trim()) return;
+    try {
+      setLoading(true);
+      setError(null);
+      const result = await runProfileInterview(studentId, message.trim(), history, token);
+      setHistory((current) => [
+        ...current,
+        { role: "user", content: message.trim() },
+        { role: "assistant", content: result.assistant_message },
+      ]);
+      setSuggestion(result);
+      setMessage("");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "画像访谈分析失败");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function decideSuggestion(accepted: boolean) {
+    if (!suggestion) return;
+    try {
+      setLoading(true);
+      setError(null);
+      const result = await confirmProfileInterview(
+        studentId,
+        suggestion.interview_id,
+        accepted,
+        token,
+      );
+      if (accepted) onProfileUpdated(result.profile);
+      setSuggestion(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "画像建议确认失败");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <section className="profile-interview-panel">
+      <div className="basic-profile-editor-head">
+        <div>
+          <span className="section-label">对话式画像 Agent</span>
+          <h3>用自然语言介绍你的基础、目标和学习安排</h3>
+        </div>
+        <span>{suggestion ? "等待确认" : `${history.length / 2} 轮访谈`}</span>
+      </div>
+      <div className="profile-interview-thread">
+        {history.length ? (
+          history.slice(-6).map((item, index) => (
+            <p className={item.role} key={`${item.role}-${index}-${item.content.slice(0, 12)}`}>
+              <strong>{item.role === "user" ? "我" : "画像 Agent"}</strong>
+              <span>{item.content}</span>
+            </p>
+          ))
+        ) : (
+          <p className="assistant">
+            <strong>画像 Agent</strong>
+            <span>
+              可以说明专业年级、课程基础、项目或竞赛经历、学习目标，以及每周可投入时间。
+            </span>
+          </p>
+        )}
+      </div>
+      <div className="profile-interview-input">
+        <textarea
+          rows={3}
+          value={message}
+          onChange={(event) => setMessage(event.target.value)}
+          placeholder="例如：我是计算机大二学生，做过 FastAPI 项目，每周能学习 10 小时，希望学习大模型应用……"
+        />
+        <button type="button" disabled={loading || !message.trim()} onClick={submitInterview}>
+          {loading ? "分析中" : "分析画像"}
+        </button>
+      </div>
+      {error && <p className="plan-revision-note">{error}</p>}
+      {suggestion && (
+        <div className="profile-interview-suggestion">
+          <div>
+            <strong>待确认画像建议</strong>
+            <small>{suggestion.extraction_provider}</small>
+          </div>
+          <p>{suggestion.assistant_message}</p>
+          <div className="profile-tag-preview">
+            {suggestion.changed_fields.map((field) => <small key={field}>{field}</small>)}
+            {suggestion.evidence_suggestions.map((item) => (
+              <small key={item.dimension}>{item.dimension} · {Math.round(item.confidence * 100)}%</small>
+            ))}
+          </div>
+          <dl className="profile-interview-preview">
+            <div><dt>目标方向</dt><dd>{suggestion.proposed_profile.target_direction}</dd></div>
+            <div><dt>每周投入</dt><dd>{suggestion.proposed_profile.weekly_hours} 小时</dd></div>
+            <div><dt>技能</dt><dd>{suggestion.proposed_profile.skill_tags.join(" / ")}</dd></div>
+          </dl>
+          <div className="profile-interview-actions">
+            <button type="button" disabled={loading} onClick={() => decideSuggestion(false)}>
+              放弃建议
+            </button>
+            <button type="button" disabled={loading} onClick={() => decideSuggestion(true)}>
+              {loading ? "写入中" : "确认并写入六维画像"}
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 function BasicProfileEditor({
   profile,
   saving,
@@ -4943,6 +5107,7 @@ function GrowthPath({
   onOpenProfile,
   onGeneratePlan,
   onGenerateResources,
+  onResourceFeedback,
   onGenerateCompetition,
   onGenerateTeam,
   onUpdateTeamStatus,
@@ -4974,6 +5139,11 @@ function GrowthPath({
   onOpenProfile: () => void;
   onGeneratePlan: () => void;
   onGenerateResources: (payload: LearningResourceGeneratePayload) => void;
+  onResourceFeedback: (
+    bundleId: string,
+    resourceId: string,
+    correctRate?: number,
+  ) => Promise<LearningResourceFeedbackResponse>;
   onGenerateCompetition: () => void;
   onGenerateTeam: () => void;
   onUpdateTeamStatus: (enabled: boolean) => void;
@@ -4988,6 +5158,9 @@ function GrowthPath({
   const [resourceGoal, setResourceGoal] = useState("理解 RAG 工作流并完成一个带引用的问答原型");
   const [resourceStyle, setResourceStyle] = useState("图解 + 代码实践");
   const [resourceDifficulty, setResourceDifficulty] = useState("进阶");
+  const [completedResourceIds, setCompletedResourceIds] = useState<string[]>([]);
+  const [resourceFeedbackNote, setResourceFeedbackNote] = useState<string | null>(null);
+  const [resourceScores, setResourceScores] = useState<Record<string, number>>({});
   useEffect(() => {
     setActiveSection(initialSection);
   }, [initialSection]);
@@ -5113,6 +5286,21 @@ function GrowthPath({
       preferred_style: resourceStyle,
       difficulty: resourceDifficulty,
     });
+  }
+
+  async function submitResourceFeedback(resourceId: string, correctRate?: number) {
+    if (!resourceBundle) return;
+    try {
+      const result = await onResourceFeedback(
+        resourceBundle.bundle_id,
+        resourceId,
+        correctRate,
+      );
+      setCompletedResourceIds((current) => [...new Set([...current, resourceId])]);
+      setResourceFeedbackNote(result.next_recommendation);
+    } catch (err) {
+      setResourceFeedbackNote(err instanceof Error ? err.message : "学习结果回流失败");
+    }
   }
 
   const renderProfileSection = () => (
@@ -5450,9 +5638,49 @@ function GrowthPath({
                     <small key={`${resource.resource_id}-${citation.title}`}>依据：{citation.title}</small>
                   ))}
                 </div>
+                <div className="resource-feedback-actions">
+                  {resource.resource_type === "exercise_set" && (
+                    <label>
+                      <span>练习正确率</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={resourceScores[resource.resource_id] ?? 80}
+                        onChange={(event) => setResourceScores((current) => ({
+                          ...current,
+                          [resource.resource_id]: Number(event.target.value),
+                        }))}
+                      />
+                      <small>%</small>
+                    </label>
+                  )}
+                  <button
+                    type="button"
+                    disabled={completedResourceIds.includes(resource.resource_id)}
+                    onClick={() => submitResourceFeedback(
+                      resource.resource_id,
+                      resource.resource_type === "exercise_set"
+                        ? Math.max(
+                            0,
+                            Math.min(100, resourceScores[resource.resource_id] ?? 80),
+                          ) / 100
+                        : undefined,
+                    )}
+                  >
+                    {completedResourceIds.includes(resource.resource_id)
+                      ? "已回流画像"
+                      : resource.resource_type === "exercise_set"
+                        ? "提交练习结果"
+                        : "标记完成"}
+                  </button>
+                </div>
               </article>
             ))}
           </section>
+          {resourceFeedbackNote && (
+            <InlineNotice label="画像已更新" text={resourceFeedbackNote} />
+          )}
         </>
       ) : (
         <ActionEmptyState

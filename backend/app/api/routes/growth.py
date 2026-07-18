@@ -19,6 +19,10 @@ from app.schemas.growth import (
     LearningPlanRevisionRequest,
     ProfileEvidence,
     ProfileEvidenceCreate,
+    ProfileInterviewConfirmRequest,
+    ProfileInterviewConfirmResponse,
+    ProfileInterviewRequest,
+    ProfileInterviewResponse,
     TeacherCandidateScreenRequest,
     TeacherCandidateScreenResponse,
     TeamPoolStatus,
@@ -30,6 +34,7 @@ from app.schemas.growth import (
 )
 from app.services.auth_service import AuthService
 from app.services.growth_service import GrowthService
+from app.services.profile_interview_service import ProfileInterviewService
 
 router = APIRouter()
 DEMO_CLASS_NAMES = {"class_cs_2024_01": "2024 级计算机科学与技术 1 班"}
@@ -110,6 +115,45 @@ def add_profile_evidence(
 ) -> ProfileEvidence:
     ensure_student_access(student_id, authorization, db)
     return GrowthService(db).add_profile_evidence(student_id, payload)
+
+
+@router.post(
+    "/students/{student_id}/profile/interview",
+    response_model=ProfileInterviewResponse,
+)
+def run_profile_interview(
+    student_id: str,
+    payload: ProfileInterviewRequest,
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> ProfileInterviewResponse:
+    ensure_student_access(student_id, authorization, db)
+    return ProfileInterviewService(db).interview(student_id, payload)
+
+
+@router.post(
+    "/students/{student_id}/profile/interview/{interview_id}/confirm",
+    response_model=ProfileInterviewConfirmResponse,
+)
+def confirm_profile_interview(
+    student_id: str,
+    interview_id: str,
+    payload: ProfileInterviewConfirmRequest,
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+) -> ProfileInterviewConfirmResponse:
+    ensure_student_access(student_id, authorization, db)
+    response = ProfileInterviewService(db).confirm(
+        student_id,
+        interview_id,
+        payload.accepted,
+    )
+    if response is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Profile interview not found",
+        )
+    return response
 
 
 @router.post("/plans/generate", response_model=LearningPlanResponse)

@@ -52,3 +52,12 @@ export type LearningResourceBundle = {
   generation_status: string;
   ai_generated: boolean;
 };
+
+export type LearningResourceFeedbackResponse = {
+  interaction_id: string;
+  student_id: string;
+  resource_id: string;
+  action: string;
+  updated_dimensions: string[];
+  next_recommendation: string;
+};

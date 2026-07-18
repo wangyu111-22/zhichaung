@@ -56,6 +56,33 @@ export type BasicProfilePayload = {
   github_url?: string | null;
 };
 
+export type ProfileInterviewMessage = {
+  role: "user" | "assistant";
+  content: string;
+};
+
+export type ProfileInterviewSuggestion = {
+  interview_id: string;
+  student_id: string;
+  assistant_message: string;
+  proposed_profile: BasicProfilePayload;
+  changed_fields: string[];
+  evidence_suggestions: Array<{
+    dimension: string;
+    evidence_text: string;
+    confidence: number;
+  }>;
+  extraction_provider: string;
+  needs_confirmation: boolean;
+};
+
+export type ProfileInterviewConfirmResponse = {
+  interview_id: string;
+  status: string;
+  accepted_evidence_count: number;
+  profile: GrowthProfile;
+};
+
 export type PlanTask = {
   week: number;
   title: string;

@@ -408,3 +408,48 @@ def test_team_request_status_and_recommendation_persist_in_sqlite_session(tmp_pa
     assert "student_002" not in [
         candidate.student_id for candidate in recommendation_after_reload.candidates
     ]
+
+
+def test_profile_interview_extracts_suggestion_and_requires_confirmation() -> None:
+    client = TestClient(app)
+    headers = {"Authorization": "Bearer demo-token-student_001"}
+    response = client.post(
+        "/api/students/student_001/profile/interview",
+        headers=headers,
+        json={
+            "message": (
+                "我是计算机科学与技术大二学生，每周能学习 10 小时，"
+                "做过 FastAPI 和 RAG 项目，希望继续学习大模型应用。"
+            ),
+            "history": [],
+        },
+    )
+
+    assert response.status_code == 200
+    suggestion = response.json()
+    assert suggestion["needs_confirmation"] is True
+    assert suggestion["proposed_profile"]["weekly_hours"] == 10
+    assert "FastAPI" in suggestion["proposed_profile"]["skill_tags"]
+    assert len(suggestion["evidence_suggestions"]) == 6
+
+    confirmed = client.post(
+        "/api/students/student_001/profile/interview/"
+        f"{suggestion['interview_id']}/confirm",
+        headers=headers,
+        json={"accepted": True},
+    )
+    assert confirmed.status_code == 200
+    result = confirmed.json()
+    assert result["status"] == "confirmed"
+    assert result["accepted_evidence_count"] == 6
+    assert result["profile"]["profile_summary"]["weekly_hours"] == 10
+
+
+def test_profile_interview_respects_student_scope() -> None:
+    client = TestClient(app)
+    response = client.post(
+        "/api/students/student_002/profile/interview",
+        headers={"Authorization": "Bearer demo-token-student_001"},
+        json={"message": "我每周可以学习八小时。"},
+    )
+    assert response.status_code == 403

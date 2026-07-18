@@ -1,16 +1,29 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from hashlib import sha1
+from time import perf_counter
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai.providers.base import BaseLLMProvider
 from app.ai.providers.factory import create_llm_provider
 from app.core.config import settings
+from app.db.base import Base
+from app.models.learning_resource import (
+    LearningResourceBundleRecord,
+    LearningResourceInteractionRecord,
+)
 from app.rag.pipeline import RagPipeline, RetrievedChunk
+from app.schemas.growth import ProfileEvidenceCreate
 from app.schemas.learning_resources import (
     GeneratedLearningResource,
     LearningResourceBundle,
+    LearningResourceBundleListResponse,
+    LearningResourceFeedbackRequest,
+    LearningResourceFeedbackResponse,
     LearningResourceGenerateRequest,
     ResourceAgentTrace,
     ResourceCitation,
@@ -30,6 +43,7 @@ class LearningResourceService:
     def __init__(self, db: Session) -> None:
         self.db = db
         self.rag = RagPipeline()
+        Base.metadata.create_all(bind=self.db.get_bind())
 
     def generate(self, payload: LearningResourceGenerateRequest) -> LearningResourceBundle:
         profile = GrowthService(self.db).get_profile(payload.student_id)
@@ -44,32 +58,55 @@ class LearningResourceService:
         resources = self._build_resources(payload, basis, shared_citations)
         generation_provider = "template"
         fallback_reason = None
+        agent_trace = self._agent_trace(
+            payload,
+            resources,
+            bool(citations),
+            generation_provider,
+        )
+        review_summary = "已完成规则审校；真实模型审校仅在启用星火时执行。"
         if settings.llm_provider.strip().lower() in {"xfyun", "xfyun_spark", "spark"}:
-            try:
-                resources = self._build_model_resources(payload, basis, shared_citations, citations)
-                generation_provider = f"xfyun_spark:{settings.xfyun_spark_model}"
-            except Exception as exc:  # provider failure must not break the learning workflow
-                fallback_reason = f"{type(exc).__name__}: 星火调用或结构化解析失败，已回退模板。"
+            generation_provider = f"xfyun_spark:{settings.xfyun_spark_model}"
+            resources, agent_trace, review_summary = self._build_model_resources(
+                payload,
+                basis,
+                shared_citations,
+                citations,
+                resources,
+                generation_provider,
+            )
+            failed_agents = [
+                trace.agent_name for trace in agent_trace if trace.status == "fallback"
+            ]
+            if failed_agents:
+                fallback_reason = "部分 Agent 调用失败，已按资源粒度回退：" + "、".join(
+                    failed_agents
+                )
         warnings = [] if citations else ["当前知识库未命中直接依据，资源内容需由教师复核后使用。"]
         if fallback_reason:
             warnings.append(fallback_reason)
 
-        return LearningResourceBundle(
+        safety_passed = bool(citations) and all(
+            resource.citations and len(resource.content_markdown.strip()) >= 40
+            for resource in resources
+        )
+        resources = [
+            resource.model_copy(
+                update={"review_status": "passed" if safety_passed else "needs_review"}
+            )
+            for resource in resources
+        ]
+        bundle = LearningResourceBundle(
             bundle_id=self._bundle_id(payload),
             student_id=payload.student_id,
             course_name=payload.course_name,
             topic=payload.topic,
             learning_goal=payload.learning_goal,
             personalization_basis=basis,
-            agent_trace=self._agent_trace(
-                payload,
-                resources,
-                bool(citations),
-                generation_provider,
-            ),
+            agent_trace=agent_trace,
             resources=resources,
             safety_review=ResourceSafetyReview(
-                passed=bool(citations) and all(resource.citations for resource in resources),
+                passed=safety_passed,
                 checks=[
                     "资源类型数量不少于 5 类",
                     "每项资源保留生成 Agent 标识",
@@ -78,10 +115,149 @@ class LearningResourceService:
                     "输出标记为 AI 生成并提示教师复核",
                 ],
                 warnings=warnings,
+                review_summary=review_summary,
             ),
             generation_provider=generation_provider,
             fallback_reason=fallback_reason,
+            generation_status=("completed_with_fallback" if fallback_reason else "completed"),
+            generated_at=datetime.now(UTC).isoformat(),
         )
+        self._persist_bundle(bundle)
+        return bundle
+
+    def list_bundles(self, student_id: str) -> LearningResourceBundleListResponse:
+        records = self.db.scalars(
+            select(LearningResourceBundleRecord)
+            .where(LearningResourceBundleRecord.student_id == student_id)
+            .order_by(LearningResourceBundleRecord.created_at.desc())
+        ).all()
+        return LearningResourceBundleListResponse(
+            student_id=student_id,
+            bundles=[
+                LearningResourceBundle.model_validate(record.bundle_json) for record in records
+            ],
+        )
+
+    def get_bundle(self, bundle_id: str, student_id: str) -> LearningResourceBundle | None:
+        record = self.db.scalar(
+            select(LearningResourceBundleRecord)
+            .where(
+                LearningResourceBundleRecord.bundle_id == bundle_id,
+                LearningResourceBundleRecord.student_id == student_id,
+            )
+            .order_by(LearningResourceBundleRecord.created_at.desc())
+        )
+        if record is None:
+            return None
+        return LearningResourceBundle.model_validate(record.bundle_json)
+
+    def record_feedback(
+        self,
+        payload: LearningResourceFeedbackRequest,
+    ) -> LearningResourceFeedbackResponse | None:
+        bundle = self.get_bundle(payload.bundle_id, payload.student_id)
+        if bundle is None:
+            return None
+        resource = next(
+            (item for item in bundle.resources if item.resource_id == payload.resource_id),
+            None,
+        )
+        if resource is None:
+            return None
+
+        created_at = datetime.now(UTC)
+        raw = (
+            f"{payload.student_id}:{payload.bundle_id}:{payload.resource_id}:"
+            f"{payload.action}:{created_at.isoformat()}"
+        )
+        interaction_id = f"resource_interaction_{sha1(raw.encode()).hexdigest()[:12]}"
+        self.db.add(
+            LearningResourceInteractionRecord(
+                id=interaction_id,
+                bundle_id=payload.bundle_id,
+                resource_id=payload.resource_id,
+                student_id=payload.student_id,
+                action=payload.action,
+                correct_rate=payload.correct_rate,
+                rating=payload.rating,
+                feedback=payload.feedback,
+                created_at=created_at.replace(tzinfo=None),
+            )
+        )
+
+        dimensions: list[str] = []
+        growth = GrowthService(self.db)
+        if payload.action in {"completed", "exercise_submitted"}:
+            dimensions.append("学习投入与自驱")
+            growth.add_profile_evidence(
+                payload.student_id,
+                ProfileEvidenceCreate(
+                    dimension="学习投入与自驱",
+                    source_type="learning_resource_feedback",
+                    source_title=resource.title,
+                    evidence_text=f"已完成学习资源《{resource.title}》。",
+                    confidence=0.7,
+                ),
+            )
+        if payload.correct_rate is not None:
+            dimensions.append("知识掌握稳定性")
+            growth.add_profile_evidence(
+                payload.student_id,
+                ProfileEvidenceCreate(
+                    dimension="知识掌握稳定性",
+                    source_type="learning_resource_feedback",
+                    source_title=resource.title,
+                    evidence_text=(
+                        f"完成《{resource.title}》练习，正确率 "
+                        f"{round(payload.correct_rate * 100)}%。"
+                    ),
+                    confidence=0.78,
+                ),
+            )
+        is_completed_practice = (
+            resource.resource_type in {"code_lab", "project_brief"}
+            and payload.action == "completed"
+        )
+        if is_completed_practice:
+            dimensions.append("工程实践")
+            growth.add_profile_evidence(
+                payload.student_id,
+                ProfileEvidenceCreate(
+                    dimension="工程实践",
+                    source_type="learning_resource_feedback",
+                    source_title=resource.title,
+                    evidence_text=f"完成实践型资源《{resource.title}》。",
+                    confidence=0.72,
+                ),
+            )
+        self.db.commit()
+        next_recommendation = (
+            "正确率低于 60%，建议下一资源降低难度并补充基础讲解。"
+            if payload.correct_rate is not None and payload.correct_rate < 0.6
+            else "已回流画像，后续资源将结合本次完成情况调整难度。"
+        )
+        return LearningResourceFeedbackResponse(
+            interaction_id=interaction_id,
+            student_id=payload.student_id,
+            resource_id=payload.resource_id,
+            action=payload.action,
+            updated_dimensions=list(dict.fromkeys(dimensions)),
+            next_recommendation=next_recommendation,
+        )
+
+    def _persist_bundle(self, bundle: LearningResourceBundle) -> None:
+        self.db.add(
+            LearningResourceBundleRecord(
+                bundle_id=bundle.bundle_id,
+                student_id=bundle.student_id,
+                course_name=bundle.course_name,
+                topic=bundle.topic,
+                generation_provider=bundle.generation_provider,
+                generation_status=bundle.generation_status,
+                bundle_json=bundle.model_dump(mode="json"),
+            )
+        )
+        self.db.commit()
 
     def _personalization_basis(
         self,
@@ -195,84 +371,160 @@ class LearningResourceService:
         basis: list[str],
         citations: list[ResourceCitation],
         chunks: list[RetrievedChunk],
-    ) -> list[GeneratedLearningResource]:
+        templates: list[GeneratedLearningResource],
+        generation_provider: str,
+    ) -> tuple[list[GeneratedLearningResource], list[ResourceAgentTrace], str]:
         provider = create_llm_provider()
         source_text = "\n".join(
             f"- {chunk.title}：{chunk.content}" for chunk in chunks
         ) or "- 当前无直接资料，所有不确定内容必须明确标记待教师复核。"
-        required_types = [
-            "explanation",
-            "mind_map",
-            "exercise_set",
-            "extended_reading",
-            "code_lab",
-            "project_brief",
-        ]
-        prompt = "\n".join(
-            [
-                "请为高校计算机专业学生生成个性化学习资源。",
-                f"课程：{payload.course_name}",
-                f"主题：{payload.topic}",
-                f"学习目标：{payload.learning_goal}",
-                f"画像依据：{'；'.join(basis)}",
-                "仅可使用下列知识依据，不要编造事实：",
-                source_text,
-                "返回严格 JSON 对象，不要使用 Markdown 代码围栏。格式为：",
-                '{"resources":[{"resource_type":"explanation","content_markdown":"..."}]}',
-                "resources 必须正好包含以下六种 resource_type，且每种只出现一次：",
-                ", ".join(required_types),
-                "每项 content_markdown 至少包含标题、学习内容、个性化提示和一个可验收任务。",
-            ]
+        trace: list[ResourceAgentTrace] = []
+        profile_analysis, profile_trace = self._run_agent(
+            provider,
+            step=1,
+            agent_name="画像分析 Agent",
+            role="把六维画像、目标和偏好转换为资源生成约束",
+            system_prompt="你是学习画像分析师，只基于给定画像提炼学习约束，不编造学生信息。",
+            user_prompt=(
+                f"课程：{payload.course_name}\n主题：{payload.topic}\n"
+                f"学习目标：{payload.learning_goal}\n画像依据：{'；'.join(basis)}\n"
+                "请输出基础判断、主要短板、偏好和资源难度建议。"
+            ),
+            provider_name=generation_provider,
+            input_summary=f"读取 {len(basis)} 条画像与目标依据",
         )
-        raw = provider.chat(
-            [
-                {
-                    "role": "system",
-                    "content": (
-                        "你是高校计算机课程资源设计专家，"
-                        "输出必须可追溯、结构清晰、避免无依据事实。"
-                    ),
-                },
-                {"role": "user", "content": prompt},
-            ]
-        )
-        parsed = self._parse_model_json(raw)
-        items = parsed.get("resources")
-        if not isinstance(items, list):
-            raise ValueError("Spark response resources must be a list")
-        by_type = {
-            str(item.get("resource_type")): str(item.get("content_markdown", "")).strip()
-            for item in items
-            if isinstance(item, dict)
-        }
-        missing_or_short = set(by_type) != set(required_types) or any(
-            len(by_type[item]) < 20 for item in required_types
-        )
-        if missing_or_short:
-            raise ValueError("Spark response did not contain six complete resource types")
+        trace.append(profile_trace)
+        if not profile_analysis:
+            profile_analysis = "；".join(basis)
 
-        metadata = {
-            "explanation": ("课程讲解文档", "讲解 Agent", 25),
-            "mind_map": ("知识点思维导图", "结构化 Agent", 12),
-            "exercise_set": ("分层练习题", "题库 Agent", 30),
-            "extended_reading": ("拓展阅读清单", "阅读 Agent", 20),
-            "code_lab": ("代码实操案例", "代码实践 Agent", 45),
-            "project_brief": ("项目实践任务书", "项目导师 Agent", 60),
-        }
-        return [
-            GeneratedLearningResource(
-                resource_id=f"{self._bundle_id(payload)}_{resource_type}",
-                resource_type=resource_type,
-                title=metadata[resource_type][0],
-                summary=f"讯飞星火围绕“{payload.topic}”生成的{metadata[resource_type][0]}。",
-                content_markdown=by_type[resource_type],
-                difficulty=payload.difficulty,
-                estimated_minutes=metadata[resource_type][2],
-                agent_name=metadata[resource_type][1],
-                citations=citations,
+        course_plan, plan_trace = self._run_agent(
+            provider,
+            step=2,
+            agent_name="课程设计 Agent",
+            role="依据画像分析拆解知识结构并规划六类资源",
+            system_prompt="你是高校课程设计师，负责把画像分析转成可执行的资源蓝图。",
+            user_prompt=(
+                f"主题：{payload.topic}\n目标：{payload.learning_goal}\n"
+                f"上游画像分析：\n{profile_analysis}\n"
+                "请规划讲解、导图、练习、阅读、代码实验和项目任务书的协作关系，"
+                "说明每项的重点与验收方式。"
+            ),
+            provider_name=generation_provider,
+            input_summary="接收画像分析 Agent 输出并规划六类资源",
+        )
+        trace.append(plan_trace)
+        if not course_plan:
+            course_plan = "按知识理解、结构组织、练习巩固和项目迁移逐步推进。"
+
+        generated: list[GeneratedLearningResource] = []
+        for index, template in enumerate(templates, start=3):
+            content, resource_trace = self._run_agent(
+                provider,
+                step=index,
+                agent_name=template.agent_name,
+                role=f"独立生成{template.title}",
+                system_prompt=(
+                    f"你是{template.agent_name}。只生成{template.title}，使用 Markdown，"
+                    "必须包含个性化提示与可验收任务；依据不足时明确标记待教师复核。"
+                ),
+                user_prompt=(
+                    f"课程：{payload.course_name}\n主题：{payload.topic}\n"
+                    f"学习目标：{payload.learning_goal}\n难度：{payload.difficulty}\n"
+                    f"偏好：{payload.preferred_style}\n上游画像分析：\n{profile_analysis}\n"
+                    f"上游课程蓝图：\n{course_plan}\n"
+                    f"可用知识依据：\n{source_text}\n"
+                    "不得声称使用了未提供的资料，不要输出与本资源类型无关的内容。"
+                ),
+                provider_name=generation_provider,
+                input_summary="接收画像分析、课程蓝图和 RAG 资料",
             )
-            for resource_type in required_types
-        ]
+            trace.append(resource_trace)
+            if content and len(content.strip()) >= 40:
+                generated.append(
+                    template.model_copy(
+                        update={
+                            "summary": f"讯飞星火围绕“{payload.topic}”生成的{template.title}。",
+                            "content_markdown": content.strip(),
+                            "citations": citations,
+                            "generation_status": "completed",
+                        }
+                    )
+                )
+            else:
+                generated.append(template.model_copy(update={"generation_status": "fallback"}))
+
+        review_input = "\n\n".join(
+            f"## {resource.title}\n{resource.content_markdown[:1800]}" for resource in generated
+        )
+        review_summary, review_trace = self._run_agent(
+            provider,
+            step=9,
+            agent_name="可信审校 Agent",
+            role="读取六类资源，检查完整性、引用边界、难度和安全性",
+            system_prompt=(
+                "你是独立的高校学习资源审校员。不得重写资源，只输出审校结论、"
+                "风险和需教师复核的项目。"
+            ),
+            user_prompt=(
+                f"知识库是否命中：{'是' if chunks else '否'}\n"
+                f"资源如下：\n{review_input}\n"
+                "请检查是否包含六类资源、是否匹配画像、是否有无依据事实、"
+                "是否包含危险操作，并给出简短结论。"
+            ),
+            provider_name=generation_provider,
+            input_summary="读取六类资源并执行独立审校",
+        )
+        trace.append(review_trace)
+        if not review_summary:
+            review_summary = "模型审校失败，已执行引用、长度和资源类型规则审校。"
+        return generated, trace, review_summary
+
+    def _run_agent(
+        self,
+        provider: BaseLLMProvider,
+        *,
+        step: int,
+        agent_name: str,
+        role: str,
+        system_prompt: str,
+        user_prompt: str,
+        provider_name: str,
+        input_summary: str,
+    ) -> tuple[str | None, ResourceAgentTrace]:
+        started = perf_counter()
+        try:
+            output = provider.chat(
+                [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ]
+            ).strip()
+            if len(output) < 20:
+                raise ValueError("模型输出过短")
+            duration_ms = round((perf_counter() - started) * 1000)
+            return output, ResourceAgentTrace(
+                step=step,
+                agent_name=agent_name,
+                role=role,
+                status="completed",
+                output_summary=f"已完成独立模型调用，输出 {len(output)} 个字符。",
+                provider=provider_name,
+                duration_ms=duration_ms,
+                input_summary=input_summary,
+            )
+        except Exception as exc:
+            duration_ms = round((perf_counter() - started) * 1000)
+            return None, ResourceAgentTrace(
+                step=step,
+                agent_name=agent_name,
+                role=role,
+                status="fallback",
+                output_summary="本 Agent 调用失败，已启用确定性回退，不影响其他 Agent。",
+                provider=provider_name,
+                duration_ms=duration_ms,
+                input_summary=input_summary,
+                error_message=f"{type(exc).__name__}: {exc}",
+            )
 
     def _parse_model_json(self, raw: str) -> dict:
         start = raw.find("{")

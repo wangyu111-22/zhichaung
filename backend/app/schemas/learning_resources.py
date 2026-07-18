@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -27,6 +29,8 @@ class GeneratedLearningResource(BaseModel):
     estimated_minutes: int
     agent_name: str
     citations: list[ResourceCitation] = Field(default_factory=list)
+    generation_status: str = "completed"
+    review_status: str = "pending"
 
 
 class ResourceAgentTrace(BaseModel):
@@ -35,12 +39,18 @@ class ResourceAgentTrace(BaseModel):
     role: str
     status: str
     output_summary: str
+    provider: str = "template"
+    duration_ms: int = 0
+    input_summary: str | None = None
+    error_message: str | None = None
 
 
 class ResourceSafetyReview(BaseModel):
     passed: bool
     checks: list[str] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+    reviewer: str = "可信审校 Agent"
+    review_summary: str = ""
 
 
 class LearningResourceBundle(BaseModel):
@@ -57,3 +67,28 @@ class LearningResourceBundle(BaseModel):
     fallback_reason: str | None = None
     generation_status: str = "completed"
     ai_generated: bool = True
+    generated_at: str | None = None
+
+
+class LearningResourceBundleListResponse(BaseModel):
+    student_id: str
+    bundles: list[LearningResourceBundle] = Field(default_factory=list)
+
+
+class LearningResourceFeedbackRequest(BaseModel):
+    student_id: str
+    bundle_id: str
+    resource_id: str
+    action: Literal["viewed", "completed", "exercise_submitted"] = "completed"
+    correct_rate: float | None = Field(default=None, ge=0, le=1)
+    rating: float | None = Field(default=None, ge=1, le=5)
+    feedback: str | None = Field(default=None, max_length=1000)
+
+
+class LearningResourceFeedbackResponse(BaseModel):
+    interaction_id: str
+    student_id: str
+    resource_id: str
+    action: str
+    updated_dimensions: list[str] = Field(default_factory=list)
+    next_recommendation: str

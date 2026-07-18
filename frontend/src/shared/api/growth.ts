@@ -7,6 +7,9 @@ import type {
   LearningPlan,
   LearningPlanListResponse,
   ProfileEvidence,
+  ProfileInterviewConfirmResponse,
+  ProfileInterviewMessage,
+  ProfileInterviewSuggestion,
   TeacherCandidateScreenResponse,
   TeamPoolStatus,
   TeamRecommendResponse,
@@ -72,6 +75,35 @@ export function addProfileEvidence(
       confidence: 0.42,
     }),
   });
+}
+
+export function runProfileInterview(
+  studentId: string,
+  message: string,
+  history: ProfileInterviewMessage[],
+  token?: string,
+): Promise<ProfileInterviewSuggestion> {
+  return requestJson<ProfileInterviewSuggestion>(`/students/${studentId}/profile/interview`, {
+    method: "POST",
+    headers: authHeaders(token),
+    body: JSON.stringify({ message, history }),
+  });
+}
+
+export function confirmProfileInterview(
+  studentId: string,
+  interviewId: string,
+  accepted: boolean,
+  token?: string,
+): Promise<ProfileInterviewConfirmResponse> {
+  return requestJson<ProfileInterviewConfirmResponse>(
+    `/students/${studentId}/profile/interview/${interviewId}/confirm`,
+    {
+      method: "POST",
+      headers: authHeaders(token),
+      body: JSON.stringify({ accepted }),
+    },
+  );
 }
 
 export function generateLearningPlan(
