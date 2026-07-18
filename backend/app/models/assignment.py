@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import JSON, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.time import utc_now
 from app.db.base import Base
 
 
@@ -18,7 +19,7 @@ class Assignment(Base):
     description: Mapped[str | None] = mapped_column(Text)
     rubric_id: Mapped[str | None] = mapped_column(String(64), index=True)
     due_at: Mapped[datetime | None] = mapped_column(DateTime)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class Submission(Base):
@@ -31,7 +32,7 @@ class Submission(Base):
     storage_path: Mapped[str | None] = mapped_column(String(500))
     status: Mapped[str] = mapped_column(String(32), default="pending", index=True)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class AssignmentReport(Base):
@@ -45,7 +46,7 @@ class AssignmentReport(Base):
     scores_json: Mapped[dict] = mapped_column(JSON, default=dict)
     evidence_json: Mapped[dict] = mapped_column(JSON, default=dict)
     findings_json: Mapped[dict] = mapped_column(JSON, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class Rubric(Base):
@@ -55,4 +56,4 @@ class Rubric(Base):
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     course_id: Mapped[str | None] = mapped_column(ForeignKey("courses.id"), index=True)
     dimensions_json: Mapped[list] = mapped_column(JSON, default=list)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

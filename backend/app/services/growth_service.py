@@ -7,6 +7,7 @@ from typing import TypedDict
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
+from app.core.time import utc_now
 from app.db.base import Base
 from app.models.plan import LearningPlan as LearningPlanRecord
 from app.models.plan import TeamPoolStatusRecord, TeamRecommendation, TeamRequestRecord
@@ -176,7 +177,7 @@ class GrowthService:
                     major=payload.major,
                     target_direction=payload.target_direction,
                     weekly_hours=payload.weekly_hours,
-                    created_at=datetime.utcnow(),
+                    created_at=utc_now(),
                 )
                 self.db.add(record)
             self._apply_profile_payload(record, payload)
@@ -339,7 +340,7 @@ class GrowthService:
             source_title=payload.source_title,
             evidence_text=payload.evidence_text,
             confidence=payload.confidence,
-            created_at=datetime.utcnow().isoformat(),
+            created_at=utc_now().isoformat(),
         )
         if self.db is None:
             return evidence
@@ -395,7 +396,7 @@ class GrowthService:
         record.target_direction = payload.target_direction
         record.weekly_hours = payload.weekly_hours
         record.github_url = payload.github_url
-        record.updated_at = datetime.utcnow()
+        record.updated_at = utc_now()
 
     def _stored_profile_evidence(self, student_id: str) -> list[ProfileEvidence]:
         if self.db is None:
@@ -457,7 +458,7 @@ class GrowthService:
         try:
             return datetime.fromisoformat(value)
         except ValueError:
-            return datetime.utcnow()
+            return utc_now()
 
     def _ensure_profile_schema(self) -> None:
         if self.db is None:
@@ -565,7 +566,7 @@ class GrowthService:
                 goal=plan.goal,
                 status=status,
                 plan_json=plan.model_dump(mode="json"),
-                created_at=datetime.utcnow(),
+                created_at=utc_now(),
             )
             self.db.add(record)
         else:
@@ -1114,7 +1115,7 @@ class GrowthService:
                 self.db.add(record)
             record.team_status_enabled = payload.team_status_enabled
             record.contact_visible = False
-            record.updated_at = datetime.utcnow()
+            record.updated_at = utc_now()
             self.db.commit()
         return TeamPoolStatus(
             student_id=student_id,
@@ -1164,7 +1165,7 @@ class GrowthService:
                 requester_id=response.requester_id,
                 target=response.project_goal,
                 recommendations_json=response.model_dump(mode="json"),
-                created_at=datetime.utcnow(),
+                created_at=utc_now(),
             )
             self.db.add(record)
         else:
@@ -1364,7 +1365,7 @@ class GrowthService:
                     student_id=student_id,
                     team_status_enabled=self.team_pool_enabled[student_id],
                     contact_visible=False,
-                    updated_at=datetime.utcnow(),
+                    updated_at=utc_now(),
                 )
                 self.db.add(seed_record)
                 self.db.commit()

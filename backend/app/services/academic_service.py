@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.time import utc_now
 from app.db.base import Base
 from app.models.course import ClassGroup, Course, CourseMembership, StudentAcademicProfile
 from app.models.user import User
@@ -197,7 +198,7 @@ class AcademicService:
         imported_classes = 0
         imported_students = 0
         imported_memberships = 0
-        now = datetime.utcnow()
+        now = utc_now()
 
         for course in payload.courses:
             teacher = self._upsert_user(
@@ -308,7 +309,7 @@ class AcademicService:
     def _ensure_seed_data(self) -> None:
         if self.db is None:
             return
-        now = datetime.utcnow()
+        now = utc_now()
         self._ensure_teacher(now)
         for course in self.courses:
             if self.db.get(Course, course.course_id) is None:
@@ -539,7 +540,7 @@ class AcademicService:
 
         fallback = self.db.get(User, "teacher_001")
         if fallback is None:
-            now = datetime.utcnow()
+            now = utc_now()
             self._ensure_teacher(now)
             self.db.flush()
         return "teacher_001"

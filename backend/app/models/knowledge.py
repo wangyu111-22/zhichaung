@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import JSON, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.time import utc_now
 from app.db.base import Base
 
 
@@ -23,8 +24,8 @@ class KnowledgeDocument(Base):
     status: Mapped[str] = mapped_column(String(32), default="uploaded", index=True)
     maintainer: Mapped[str] = mapped_column(String(100), default="平台管理员")
     version: Mapped[int] = mapped_column(Integer, default=1)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class KnowledgeDocumentVersionRecord(Base):
@@ -36,7 +37,7 @@ class KnowledgeDocumentVersionRecord(Base):
     action: Mapped[str] = mapped_column(String(32), nullable=False)
     maintainer: Mapped[str] = mapped_column(String(100), default="平台管理员")
     summary: Mapped[str] = mapped_column(Text, default="")
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class KnowledgeChunk(Base):

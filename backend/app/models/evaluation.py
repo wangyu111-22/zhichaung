@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import JSON, DateTime, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.time import utc_now
 from app.db.base import Base
 
 
@@ -17,7 +18,7 @@ class EvaluationCaseRecord(Base):
     expected_focus_json: Mapped[list[str]] = mapped_column(JSON, default=list)
     priority: Mapped[str] = mapped_column(String(32), default="P1", index=True)
     status: Mapped[str] = mapped_column(String(32), default="已记录", index=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class EvaluationRecordItem(Base):
@@ -32,4 +33,4 @@ class EvaluationRecordItem(Base):
     manual_score: Mapped[int] = mapped_column(Integer, nullable=False)
     issue_notes: Mapped[str] = mapped_column(Text, default="")
     reviewer: Mapped[str] = mapped_column(String(100), default="项目评测组")
-    evaluated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

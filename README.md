@@ -160,8 +160,10 @@ make smoke
 
 ```bash
 cd backend
-alembic upgrade head
+python -m app.db.migrate
 ```
+
+该命令同时兼容全新数据库和早期由 `create_all()` 建立、但没有 Alembic 版本号的数据库。
 
 ## 项目结构
 

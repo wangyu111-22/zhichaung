@@ -6,6 +6,7 @@ from uuid import uuid4
 from sqlalchemy import JSON, DateTime, Float, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.time import utc_now
 from app.db.base import Base
 
 
@@ -24,13 +25,14 @@ class LearningResourceBundleRecord(Base):
     generation_provider: Mapped[str] = mapped_column(String(100), nullable=False)
     generation_status: Mapped[str] = mapped_column(String(32), index=True, nullable=False)
     bundle_json: Mapped[dict] = mapped_column(JSON, nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
 
 
 class LearningResourceInteractionRecord(Base):
     __tablename__ = "learning_resource_interactions"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    record_id: Mapped[str | None] = mapped_column(String(64), index=True)
     bundle_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
     resource_id: Mapped[str] = mapped_column(String(128), index=True, nullable=False)
     student_id: Mapped[str] = mapped_column(String(64), index=True, nullable=False)
@@ -38,7 +40,7 @@ class LearningResourceInteractionRecord(Base):
     correct_rate: Mapped[float | None] = mapped_column(Float)
     rating: Mapped[float | None] = mapped_column(Float)
     feedback: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)
 
 
 class ModelCallAuditRecord(Base):
@@ -62,4 +64,4 @@ class ModelCallAuditRecord(Base):
     estimated_input_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
     estimated_output_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
     error_type: Mapped[str | None] = mapped_column(String(100))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now, index=True)

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime
 from hashlib import sha1
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.time import utc_now
 from app.db.base import Base
 from app.models.task import AgentTask, LearningTaskRecord
 from app.schemas.tasks import (
@@ -108,7 +108,7 @@ class TaskService:
             existing.priority = task.priority
             existing.due_date = task.due_date
             existing.evidence_required = task.evidence_required
-            existing.updated_at = datetime.utcnow()
+            existing.updated_at = utc_now()
         self.db.commit()
         return task
 
@@ -141,7 +141,7 @@ class TaskService:
             self.db.add(record)
         record.status = updated.status
         record.progress = updated.progress
-        record.updated_at = datetime.utcnow()
+        record.updated_at = utc_now()
         self.db.commit()
         return updated
 
@@ -172,7 +172,7 @@ class TaskService:
 
     def create_agent_task(self, payload: AgentTaskCreateRequest) -> AgentTaskStatus:
         if self.db is None:
-            now = datetime.utcnow()
+            now = utc_now()
             return AgentTaskStatus(
                 task_id=self._agent_task_id(payload),
                 task_type=payload.task_type,
@@ -190,7 +190,7 @@ class TaskService:
 
         task_id = self._agent_task_id(payload)
         existing = self.db.get(AgentTask, task_id)
-        now = datetime.utcnow()
+        now = utc_now()
         if existing is None:
             existing = AgentTask(
                 id=task_id,
@@ -239,7 +239,7 @@ class TaskService:
             **(record.state_json or {}),
             "next_action": "任务已取消",
         }
-        record.updated_at = datetime.utcnow()
+        record.updated_at = utc_now()
         self.db.commit()
         return AgentTaskActionResponse(
             task=self._agent_task_from_record(record),
@@ -259,7 +259,7 @@ class TaskService:
             **(record.state_json or {}),
             "next_action": "已恢复，等待任务调度",
         }
-        record.updated_at = datetime.utcnow()
+        record.updated_at = utc_now()
         self.db.commit()
         return AgentTaskActionResponse(
             task=self._agent_task_from_record(record),
@@ -305,7 +305,7 @@ class TaskService:
         return record
 
     def _record_from_task(self, task: LearningTask) -> LearningTaskRecord:
-        now = datetime.utcnow()
+        now = utc_now()
         return LearningTaskRecord(
             id=task.task_id,
             student_id=task.student_id,

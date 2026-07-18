@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 import hashlib
 import hmac
 import json
@@ -8,7 +9,7 @@ from datetime import UTC, datetime
 from email.utils import format_datetime
 from urllib.parse import urlencode, urlparse
 
-from websocket import WebSocketTimeoutException, create_connection
+from websocket import WebSocketException, WebSocketTimeoutException, create_connection
 
 
 class XfyunTTSError(RuntimeError):
@@ -78,22 +79,33 @@ class XfyunTTSProvider:
             socket.send(json.dumps(request, ensure_ascii=False))
             while True:
                 response = json.loads(socket.recv())
+                if not isinstance(response, dict):
+                    raise ValueError("response root must be an object")
                 code = int(response.get("code", -1))
                 if code != 0:
                     message = str(response.get("message", "unknown error"))
                     raise XfyunTTSError(f"iFLYTEK TTS rejected request ({code}): {message}")
                 data = response.get("data") or {}
+                if not isinstance(data, dict):
+                    raise ValueError("response data must be an object")
                 audio = data.get("audio")
                 if audio:
-                    chunks.append(base64.b64decode(audio))
+                    chunks.append(base64.b64decode(audio, validate=True))
                 if data.get("status") == 2:
                     break
+        except XfyunTTSError:
+            raise
         except (WebSocketTimeoutException, TimeoutError) as exc:
             raise XfyunTTSError("iFLYTEK TTS response timed out") from exc
-        except (json.JSONDecodeError, ValueError) as exc:
+        except (WebSocketException, OSError) as exc:
+            raise XfyunTTSError("iFLYTEK TTS connection was interrupted") from exc
+        except (binascii.Error, json.JSONDecodeError, TypeError, ValueError) as exc:
             raise XfyunTTSError("iFLYTEK TTS returned an invalid response") from exc
         finally:
-            socket.close()
+            try:
+                socket.close()
+            except Exception:
+                pass
         if not chunks:
             raise XfyunTTSError("iFLYTEK TTS returned no audio")
         return b"".join(chunks)

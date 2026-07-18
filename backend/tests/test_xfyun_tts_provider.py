@@ -2,7 +2,9 @@ import base64
 import json
 from urllib.parse import parse_qs, urlparse
 
-from app.ai.providers.xfyun_tts import XfyunTTSProvider
+import pytest
+
+from app.ai.providers.xfyun_tts import XfyunTTSError, XfyunTTSProvider
 
 
 class FakeSocket:
@@ -82,3 +84,20 @@ def test_tts_provider_supports_api_password_header() -> None:
 
     assert url == "wss://tts-api.xfyun.cn/v2/tts"
     assert headers == ["x-api-key: test-password"]
+
+
+def test_tts_provider_converts_invalid_audio_frame_to_provider_error(monkeypatch) -> None:
+    socket = FakeSocket()
+    socket.frames = iter(
+        [json.dumps({"code": 0, "data": {"audio": "not-base64!", "status": 2}})]
+    )
+    monkeypatch.setattr(
+        "app.ai.providers.xfyun_tts.create_connection",
+        lambda *args, **kwargs: socket,
+    )
+    provider = XfyunTTSProvider(app_id="test-app", api_password="test-password")
+
+    with pytest.raises(XfyunTTSError, match="invalid response"):
+        provider.synthesize_mp3("非法音频帧测试")
+
+    assert socket.closed is True

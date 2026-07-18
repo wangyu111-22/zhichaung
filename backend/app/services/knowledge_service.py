@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from datetime import datetime
 from hashlib import sha1
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.time import utc_now
 from app.db.base import Base
 from app.models.knowledge import KnowledgeDocument as KnowledgeDocumentRecord
 from app.models.knowledge import KnowledgeDocumentVersionRecord
@@ -275,7 +275,7 @@ class KnowledgeService:
         summary: str,
     ) -> None:
         record.version += 1
-        record.updated_at = datetime.utcnow()
+        record.updated_at = utc_now()
         if self.db is not None:
             self.db.add(
                 self._version_record(
@@ -307,7 +307,7 @@ class KnowledgeService:
         document_id: str,
         payload: KnowledgeDocumentCreate,
     ) -> KnowledgeDocumentRecord:
-        now = datetime.utcnow()
+        now = utc_now()
         return KnowledgeDocumentRecord(
             id=document_id,
             title=payload.title,
@@ -331,7 +331,7 @@ class KnowledgeService:
         maintainer: str,
         summary: str,
     ) -> KnowledgeDocumentVersionRecord:
-        now = datetime.utcnow()
+        now = utc_now()
         return KnowledgeDocumentVersionRecord(
             id=f"{document_id}_v{version}",
             document_id=document_id,

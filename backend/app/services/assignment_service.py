@@ -8,6 +8,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import inspect, select, text
 from sqlalchemy.orm import Session
 
+from app.core.time import utc_now
 from app.db.base import Base
 from app.models.assignment import Assignment as AssignmentRecord
 from app.models.assignment import AssignmentReport as AssignmentReportRecord
@@ -130,11 +131,11 @@ class AssignmentService:
                 class_name=self._class_name(payload.class_id),
                 description=payload.description or "",
                 rubric_id=payload.rubric_id,
-                created_at=datetime.utcnow().isoformat(),
+                created_at=utc_now().isoformat(),
                 submitted_count=0,
                 access_scope=self._access_scope(account),
             )
-        now = datetime.utcnow()
+        now = utc_now()
         assignment_id = payload.assignment_id or self._assignment_id_from_title(payload.title)
         record = self.db.get(AssignmentRecord, assignment_id)
         if record is None:
@@ -920,7 +921,7 @@ class AssignmentService:
     ) -> None:
         if self.db is None:
             return
-        now = datetime.utcnow()
+        now = utc_now()
         assignment = self.db.get(AssignmentRecord, report.assignment_id)
         if assignment is None:
             assignment = AssignmentRecord(

@@ -167,6 +167,7 @@ class LearningResourceReviewQueueResponse(BaseModel):
 
 class LearningResourceFeedbackRequest(BaseModel):
     student_id: str
+    record_id: str | None = None
     bundle_id: str
     resource_id: str
     action: Literal["viewed", "completed", "exercise_submitted"] = "completed"
@@ -177,6 +178,7 @@ class LearningResourceFeedbackRequest(BaseModel):
 
 class LearningResourceFeedbackResponse(BaseModel):
     interaction_id: str
+    record_id: str
     student_id: str
     resource_id: str
     action: str

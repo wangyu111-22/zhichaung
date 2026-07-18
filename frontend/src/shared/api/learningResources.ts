@@ -73,6 +73,7 @@ export async function generateLearningResourcesStream(
 export async function submitLearningResourceFeedback(
   studentId: string,
   bundleId: string,
+  recordId: string,
   resourceId: string,
   token?: string,
   correctRate?: number,
@@ -85,6 +86,7 @@ export async function submitLearningResourceFeedback(
     },
     body: JSON.stringify({
       student_id: studentId,
+      record_id: recordId,
       bundle_id: bundleId,
       resource_id: resourceId,
       action: correctRate === undefined ? "completed" : "exercise_submitted",
@@ -185,5 +187,5 @@ export async function downloadLearningResourceAsset(
   document.body.appendChild(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

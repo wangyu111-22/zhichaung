@@ -39,7 +39,7 @@ Local development defaults to SQLite. Production should use PostgreSQL.
 ```bash
 cd backend
 alembic revision --autogenerate -m "init schema"
-alembic upgrade head
+python -m app.db.migrate
 ```
 
 ## Module Boundaries

@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import JSON, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.time import utc_now
 from app.db.base import Base
 
 
@@ -15,7 +16,7 @@ class Course(Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     term: Mapped[str | None] = mapped_column(String(64))
     description: Mapped[str | None] = mapped_column(Text)
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class ClassGroup(Base):
@@ -25,7 +26,7 @@ class ClassGroup(Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     grade: Mapped[str | None] = mapped_column(String(64))
     major: Mapped[str | None] = mapped_column(String(100))
-    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)
 
 
 class CourseMembership(Base):
@@ -45,4 +46,4 @@ class StudentAcademicProfile(Base):
     class_id: Mapped[str] = mapped_column(ForeignKey("classes.id"), index=True)
     target_path: Mapped[str] = mapped_column(String(200), default="软件项目实践")
     tags_json: Mapped[list[str]] = mapped_column(JSON, default=list)
-    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utc_now)

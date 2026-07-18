@@ -119,6 +119,7 @@ export type LearningResourceProgressEvent = {
 
 export type LearningResourceFeedbackResponse = {
   interaction_id: string;
+  record_id: string;
   student_id: string;
   resource_id: string;
   action: string;

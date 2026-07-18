@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import datetime
 from hashlib import sha1
 
 from sqlalchemy.orm import Session
 
 from app.ai.providers.factory import create_llm_provider
 from app.core.config import settings
+from app.core.time import utc_now
 from app.db.base import Base
 from app.models.profile import ProfileInterviewRecord
 from app.schemas.growth import (
@@ -86,7 +86,7 @@ class ProfileInterviewService:
             return None
         if not accepted:
             record.status = "rejected"
-            record.confirmed_at = datetime.utcnow()
+            record.confirmed_at = utc_now()
             self.db.commit()
             return ProfileInterviewConfirmResponse(
                 interview_id=interview_id,
@@ -109,7 +109,7 @@ class ProfileInterviewService:
                 ),
             )
         record.status = "confirmed"
-        record.confirmed_at = datetime.utcnow()
+        record.confirmed_at = utc_now()
         self.db.commit()
         return ProfileInterviewConfirmResponse(
             interview_id=interview_id,
@@ -278,6 +278,6 @@ class ProfileInterviewService:
     def _interview_id(self, student_id: str, payload: ProfileInterviewRequest) -> str:
         raw = (
             f"{student_id}:{payload.message}:{len(payload.history)}:"
-            f"{datetime.utcnow().isoformat()}"
+            f"{utc_now().isoformat()}"
         )
         return f"profile_interview_{sha1(raw.encode()).hexdigest()[:12]}"

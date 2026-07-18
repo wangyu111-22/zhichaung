@@ -173,11 +173,27 @@ class LearningResourceService:
         redacted_count = 0
         sanitized_resources: list[GeneratedLearningResource] = []
         for resource in resources:
-            scan = safety_service.scan(resource.content_markdown)
-            findings.extend(scan.findings)
-            redacted_count += scan.redacted_count
+            summary_scan = safety_service.scan(resource.summary)
+            content_scan = safety_service.scan(resource.content_markdown)
+            sanitized_citations: list[ResourceCitation] = []
+            for citation in resource.citations:
+                citation_scan = safety_service.scan(citation.snippet)
+                findings.extend(citation_scan.findings)
+                redacted_count += citation_scan.redacted_count
+                sanitized_citations.append(
+                    citation.model_copy(update={"snippet": citation_scan.text})
+                )
+            findings.extend(summary_scan.findings)
+            findings.extend(content_scan.findings)
+            redacted_count += summary_scan.redacted_count + content_scan.redacted_count
             sanitized_resources.append(
-                resource.model_copy(update={"content_markdown": scan.text})
+                resource.model_copy(
+                    update={
+                        "summary": summary_scan.text,
+                        "content_markdown": content_scan.text,
+                        "citations": sanitized_citations,
+                    }
+                )
             )
         resources = sanitized_resources
         findings = list(dict.fromkeys(findings))
@@ -430,7 +446,10 @@ class LearningResourceService:
         record = self.db.get(LearningResourceBundleRecord, record_id)
         if record is None or record.student_id != student_id:
             return None
-        bundle = self._bundle_from_record(record).model_copy(
+        current = self._bundle_from_record(record)
+        if current.review_status not in {"draft", "rejected"}:
+            raise ValueError(f"当前资源状态 {current.review_status} 不允许再次提交审核")
+        bundle = current.model_copy(
             update={"review_status": "pending_review", "teacher_review": None}
         )
         record.bundle_json = bundle.model_dump(mode="json")
@@ -450,6 +469,9 @@ class LearningResourceService:
         record = self.db.get(LearningResourceBundleRecord, record_id)
         if record is None or record.student_id != student_id:
             return None
+        current = self._bundle_from_record(record)
+        if current.review_status != "pending_review":
+            raise ValueError(f"当前资源状态 {current.review_status} 不允许教师审核")
         teacher_review = ResourceTeacherReview(
             reviewer_id=reviewer_id,
             reviewer_name=reviewer_name,
@@ -457,7 +479,7 @@ class LearningResourceService:
             comment=comment,
             reviewed_at=datetime.now(UTC).isoformat(),
         )
-        bundle = self._bundle_from_record(record).model_copy(
+        bundle = current.model_copy(
             update={"review_status": decision, "teacher_review": teacher_review}
         )
         record.bundle_json = bundle.model_dump(mode="json")
@@ -525,8 +547,16 @@ class LearningResourceService:
         self,
         payload: LearningResourceFeedbackRequest,
     ) -> LearningResourceFeedbackResponse | None:
-        bundle = self.get_bundle(payload.bundle_id, payload.student_id)
-        if bundle is None:
+        bundle = (
+            self.get_record_bundle(payload.record_id)
+            if payload.record_id is not None
+            else self.get_bundle(payload.bundle_id, payload.student_id)
+        )
+        if (
+            bundle is None
+            or bundle.student_id != payload.student_id
+            or bundle.bundle_id != payload.bundle_id
+        ):
             return None
         resource = next(
             (item for item in bundle.resources if item.resource_id == payload.resource_id),
@@ -544,6 +574,7 @@ class LearningResourceService:
         self.db.add(
             LearningResourceInteractionRecord(
                 id=interaction_id,
+                record_id=bundle.record_id,
                 bundle_id=payload.bundle_id,
                 resource_id=payload.resource_id,
                 student_id=payload.student_id,
@@ -605,6 +636,7 @@ class LearningResourceService:
         next_recommendation = recommendation.reason
         return LearningResourceFeedbackResponse(
             interaction_id=interaction_id,
+            record_id=bundle.record_id,
             student_id=payload.student_id,
             resource_id=payload.resource_id,
             action=payload.action,
@@ -643,7 +675,22 @@ class LearningResourceService:
     ) -> LearningResourceBundle:
         payload = dict(record.bundle_json or {})
         payload.setdefault("record_id", record.id)
-        payload.setdefault("version", 1)
+        if "version" not in payload:
+            records = self.db.scalars(
+                select(LearningResourceBundleRecord)
+                .where(
+                    LearningResourceBundleRecord.bundle_id == record.bundle_id,
+                    LearningResourceBundleRecord.student_id == record.student_id,
+                )
+                .order_by(
+                    LearningResourceBundleRecord.created_at.asc(),
+                    LearningResourceBundleRecord.id.asc(),
+                )
+            ).all()
+            payload["version"] = next(
+                (index for index, item in enumerate(records, start=1) if item.id == record.id),
+                1,
+            )
         payload.setdefault("review_status", "draft")
         return LearningResourceBundle.model_validate(payload)
 

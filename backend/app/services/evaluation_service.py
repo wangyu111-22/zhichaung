@@ -6,6 +6,7 @@ from hashlib import sha1
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.time import utc_now
 from app.db.base import Base
 from app.models.evaluation import EvaluationCaseRecord, EvaluationRecordItem
 from app.schemas.evaluations import (
@@ -182,7 +183,7 @@ class EvaluationService:
 
     def export_report(self) -> EvaluationExportResponse:
         dashboard = self.dashboard()
-        generated_at = datetime.utcnow().isoformat()
+        generated_at = utc_now().isoformat()
         return EvaluationExportResponse(
             filename="evaluation_reproducible_report.md",
             markdown=self._report_markdown(dashboard, generated_at),
@@ -272,7 +273,7 @@ class EvaluationService:
             existing.manual_score = payload.manual_score
             existing.issue_notes = payload.issue_notes
             existing.reviewer = payload.reviewer
-            existing.evaluated_at = datetime.utcnow()
+            existing.evaluated_at = utc_now()
         self.db.commit()
         return EvaluationUpsertResponse(item_id=record_id, message="测试输出记录已保存。")
 
@@ -289,7 +290,7 @@ class EvaluationService:
                         expected_focus_json=item.expected_focus,
                         priority=item.priority,
                         status=item.status,
-                        created_at=datetime.utcnow(),
+                        created_at=utc_now(),
                     )
                 )
         for item in self.records:
@@ -335,7 +336,7 @@ class EvaluationService:
             expected_focus_json=payload.expected_focus,
             priority=payload.priority,
             status=payload.status,
-            created_at=datetime.utcnow(),
+            created_at=utc_now(),
         )
 
     def _record_item(
@@ -354,7 +355,7 @@ class EvaluationService:
             manual_score=payload.manual_score,
             issue_notes=payload.issue_notes,
             reviewer=payload.reviewer,
-            evaluated_at=datetime.utcnow(),
+            evaluated_at=utc_now(),
         )
 
     def _case_from_record(self, record: EvaluationCaseRecord) -> EvaluationCase:
@@ -387,7 +388,7 @@ class EvaluationService:
         try:
             return datetime.fromisoformat(value)
         except ValueError:
-            return datetime.utcnow()
+            return utc_now()
 
     def _default_citations(self, scenario: str) -> list[EvaluationCitation]:
         return [

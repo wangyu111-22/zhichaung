@@ -78,7 +78,7 @@ def generate_learning_resources(
         return LearningResourceService(db).generate(payload)
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail=str(exc),
         ) from exc
 
@@ -107,11 +107,19 @@ def stream_learning_resource_generation(
                     "bundle": bundle.model_dump(mode="json"),
                 }
             )
-        except Exception as exc:
+        except ValueError as exc:
             events.put(
                 {
                     "type": "error",
-                    "message": f"{type(exc).__name__}: {exc}",
+                    "message": f"生成请求未通过校验：{exc}",
+                    "progress": 100,
+                }
+            )
+        except Exception:
+            events.put(
+                {
+                    "type": "error",
+                    "message": "资源生成失败，请稍后重试或改用模板模式。",
                     "progress": 100,
                 }
             )
@@ -288,7 +296,10 @@ def submit_learning_resource_for_review(
     db: Session = Depends(get_db),
 ) -> LearningResourceBundle:
     ensure_student_access(payload.student_id, authorization, db)
-    bundle = LearningResourceService(db).submit_for_review(record_id, payload.student_id)
+    try:
+        bundle = LearningResourceService(db).submit_for_review(record_id, payload.student_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if bundle is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -314,14 +325,17 @@ def review_learning_resource_bundle(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Only teachers or admins can review learning resources",
         )
-    bundle = LearningResourceService(db).review_bundle(
-        record_id,
-        payload.student_id,
-        reviewer_id=account.user_id,
-        reviewer_name=account.name,
-        decision=payload.decision,
-        comment=payload.comment,
-    )
+    try:
+        bundle = LearningResourceService(db).review_bundle(
+            record_id,
+            payload.student_id,
+            reviewer_id=account.user_id,
+            reviewer_name=account.name,
+            decision=payload.decision,
+            comment=payload.comment,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     if bundle is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

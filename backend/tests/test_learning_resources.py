@@ -98,6 +98,31 @@ def test_resource_generation_stream_emits_progress_and_completed_bundle() -> Non
     assert completed["bundle"]["record_id"]
 
 
+def test_resource_generation_stream_hides_internal_exception_details(monkeypatch) -> None:
+    from app.api.routes import learning_resources as resource_routes
+
+    def fail_generation(self, payload):
+        raise RuntimeError("api_key=internal-secret-value")
+
+    monkeypatch.setattr(resource_routes.LearningResourceService, "generate", fail_generation)
+    with client.stream(
+        "POST",
+        "/api/learning-resources/generate-stream",
+        headers={"Authorization": "Bearer demo-token-student_001"},
+        json={"student_id": "student_001", "topic": "异常信息脱敏"},
+    ) as response:
+        events = [
+            json.loads(line.removeprefix("data: "))
+            for line in response.iter_lines()
+            if line.startswith("data: ")
+        ]
+
+    assert response.status_code == 200
+    assert events[-1]["type"] == "error"
+    assert events[-1]["message"] == "资源生成失败，请稍后重试或改用模板模式。"
+    assert "internal-secret-value" not in events[-1]["message"]
+
+
 def test_generated_bundle_is_persisted_and_can_be_listed() -> None:
     headers = {"Authorization": "Bearer demo-token-student_001"}
     generated = client.post(
@@ -127,6 +152,79 @@ def test_generated_bundle_is_persisted_and_can_be_listed() -> None:
     )
     assert detail.status_code == 200
     assert detail.json()["topic"] == "二叉树遍历"
+
+
+def test_legacy_resource_history_derives_distinct_versions() -> None:
+    from app.db.session import SessionLocal
+    from app.models.learning_resource import LearningResourceBundleRecord
+
+    headers = {"Authorization": "Bearer demo-token-student_001"}
+    payload = {
+        "student_id": "student_001",
+        "course_name": "计算机网络",
+        "topic": "旧资源版本兼容",
+        "learning_goal": "验证旧 JSON 历史版本能够正确排序",
+    }
+    first = client.post(
+        "/api/learning-resources/generate", headers=headers, json=payload
+    ).json()
+    second = client.post(
+        "/api/learning-resources/generate", headers=headers, json=payload
+    ).json()
+    with SessionLocal() as db:
+        for record_id in (first["record_id"], second["record_id"]):
+            record = db.get(LearningResourceBundleRecord, record_id)
+            legacy_json = dict(record.bundle_json)
+            legacy_json.pop("version", None)
+            record.bundle_json = legacy_json
+        db.commit()
+
+    history = client.get(
+        "/api/learning-resources/students/student_001", headers=headers
+    ).json()["bundles"]
+    versions = {
+        item["record_id"]: item["version"]
+        for item in history
+        if item["record_id"] in {first["record_id"], second["record_id"]}
+    }
+    assert versions == {first["record_id"]: 1, second["record_id"]: 2}
+
+
+def test_rag_citation_snippets_are_sanitized(monkeypatch) -> None:
+    from app.rag.pipeline import RetrievedChunk
+    from app.services import learning_resource_service as resource_module
+
+    monkeypatch.setattr(
+        resource_module.RagPipeline,
+        "retrieve",
+        lambda self, *args, **kwargs: [
+            RetrievedChunk(
+                title="待脱敏课程资料",
+                source_type="course_material",
+                content="管理员手机号 13800138000，api_key=abcdefgh12345678。",
+                score=0.9,
+                path="安全测试",
+            )
+        ],
+    )
+    response = client.post(
+        "/api/learning-resources/generate",
+        headers={"Authorization": "Bearer demo-token-student_001"},
+        json={"student_id": "student_001", "topic": "引用片段安全脱敏"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    snippets = [
+        citation["snippet"]
+        for resource in data["resources"]
+        for citation in resource["citations"]
+    ]
+    assert snippets
+    assert all("13800138000" not in snippet for snippet in snippets)
+    assert all("abcdefgh12345678" not in snippet for snippet in snippets)
+    assert data["safety_review"]["redacted_count"] >= 2
+    assert data["safety_review"]["passed"] is False
 
 
 def test_generated_assets_are_directly_openable(monkeypatch) -> None:
@@ -289,6 +387,24 @@ def test_resource_versions_and_teacher_review_workflow() -> None:
     assert approved.status_code == 200
     assert approved.json()["review_status"] == "approved"
     assert approved.json()["teacher_review"]["reviewer_id"] == "teacher_001"
+
+    duplicate_review = client.post(
+        f"/api/learning-resources/records/{second['record_id']}/review",
+        headers=teacher_headers,
+        json={
+            "student_id": "student_001",
+            "decision": "rejected",
+            "comment": "不应重复审核已经完成的版本。",
+        },
+    )
+    assert duplicate_review.status_code == 409
+
+    duplicate_submit = client.post(
+        f"/api/learning-resources/records/{second['record_id']}/submit-review",
+        headers=student_headers,
+        json={"student_id": "student_001"},
+    )
+    assert duplicate_submit.status_code == 409
 
     history = client.get(
         "/api/learning-resources/students/student_001",
@@ -527,3 +643,49 @@ def test_resource_feedback_flows_back_to_profile_evidence() -> None:
         if evidence["source_type"] == "learning_resource_feedback"
     ]
     assert feedback_evidence
+
+
+def test_feedback_is_attributed_to_selected_resource_version() -> None:
+    headers = {"Authorization": "Bearer demo-token-student_001"}
+    payload = {
+        "student_id": "student_001",
+        "course_name": "操作系统",
+        "topic": "版本化反馈归属",
+        "learning_goal": "验证历史资源版本的反馈不会落到最新版本",
+    }
+    first = client.post(
+        "/api/learning-resources/generate", headers=headers, json=payload
+    ).json()
+    second = client.post(
+        "/api/learning-resources/generate", headers=headers, json=payload
+    ).json()
+    resource = first["resources"][0]
+
+    response = client.post(
+        "/api/learning-resources/feedback",
+        headers=headers,
+        json={
+            "student_id": "student_001",
+            "record_id": first["record_id"],
+            "bundle_id": first["bundle_id"],
+            "resource_id": resource["resource_id"],
+            "action": "completed",
+        },
+    )
+
+    assert first["record_id"] != second["record_id"]
+    assert response.status_code == 200
+    assert response.json()["record_id"] == first["record_id"]
+
+    mismatched = client.post(
+        "/api/learning-resources/feedback",
+        headers=headers,
+        json={
+            "student_id": "student_001",
+            "record_id": first["record_id"],
+            "bundle_id": "different_bundle",
+            "resource_id": resource["resource_id"],
+            "action": "completed",
+        },
+    )
+    assert mismatched.status_code == 404

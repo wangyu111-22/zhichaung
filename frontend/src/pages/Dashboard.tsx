@@ -1289,12 +1289,14 @@ export function Dashboard() {
 
   async function handleResourceFeedback(
     bundleId: string,
+    recordId: string,
     resourceId: string,
     correctRate?: number,
   ): Promise<LearningResourceFeedbackResponse> {
     const result = await submitLearningResourceFeedback(
       activeStudentId,
       bundleId,
+      recordId,
       resourceId,
       currentToken,
       correctRate,
@@ -5301,6 +5303,7 @@ function GrowthPath({
   onGenerateResources: (payload: LearningResourceGeneratePayload) => void;
   onResourceFeedback: (
     bundleId: string,
+    recordId: string,
     resourceId: string,
     correctRate?: number,
   ) => Promise<LearningResourceFeedbackResponse>;
@@ -5463,10 +5466,12 @@ function GrowthPath({
     try {
       const result = await onResourceFeedback(
         resourceBundle.bundle_id,
+        resourceBundle.record_id,
         resourceId,
         correctRate,
       );
-      setCompletedResourceIds((current) => [...new Set([...current, resourceId])]);
+      const completionKey = `${result.record_id}:${resourceId}`;
+      setCompletedResourceIds((current) => [...new Set([...current, completionKey])]);
       setResourceFeedbackNote(result.next_recommendation);
     } catch (err) {
       setResourceFeedbackNote(err instanceof Error ? err.message : "学习结果回流失败");
@@ -5943,7 +5948,9 @@ function GrowthPath({
                   )}
                   <button
                     type="button"
-                    disabled={completedResourceIds.includes(resource.resource_id)}
+                    disabled={completedResourceIds.includes(
+                      `${resourceBundle.record_id}:${resource.resource_id}`,
+                    )}
                     onClick={() => submitResourceFeedback(
                       resource.resource_id,
                       resource.resource_type === "exercise_set"
@@ -5954,7 +5961,9 @@ function GrowthPath({
                         : undefined,
                     )}
                   >
-                    {completedResourceIds.includes(resource.resource_id)
+                    {completedResourceIds.includes(
+                      `${resourceBundle.record_id}:${resource.resource_id}`,
+                    )
                       ? "已回流画像"
                       : resource.resource_type === "exercise_set"
                         ? "提交练习结果"
