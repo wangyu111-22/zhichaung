@@ -13,7 +13,7 @@ type DedicatedLessonPage = {
   title: string;
   url: string;
   detail: string;
-  source: "compiler-demos" | "ics-demos";
+  source: "compiler-demos" | "ics-demos" | "deep-learning-demos";
 };
 
 type CourseLesson = {
@@ -194,6 +194,81 @@ const systemLessons: Record<string, DedicatedLessonPage> = {
   },
 };
 
+const deepLearningLessons: Record<string, DedicatedLessonPage> = {
+  "0:0": {
+    title: "张量对象与 shape · 维度可视化",
+    url: "/open-course-lessons/deep-learning/pages/01-tensor-shape.html",
+    detail: "从标量到 batch 张量逐级展示 shape、轴和广播规则。",
+    source: "deep-learning-demos",
+  },
+  "0:1": {
+    title: "算子组合与计算图 · MLP 拼装",
+    url: "/open-course-lessons/deep-learning/pages/02-operator-compose.html",
+    detail: "逐步搭建 Linear、ReLU、Softmax 计算图并观察张量形状变化。",
+    source: "deep-learning-demos",
+  },
+  "0:2": {
+    title: "前向传播 · 激活数据流",
+    url: "/open-course-lessons/deep-learning/pages/03-forward-pass.html",
+    detail: "沿计算图追踪输入、激活值和输出分布。",
+    source: "deep-learning-demos",
+  },
+  "1:0": {
+    title: "Loss 标量化 · 损失函数对比",
+    url: "/open-course-lessons/deep-learning/pages/04-loss-scalar.html",
+    detail: "对比 MSE 与交叉熵，观察样本误差如何聚合为标量损失。",
+    source: "deep-learning-demos",
+  },
+  "1:1": {
+    title: "Backward 梯度链 · 自动求导",
+    url: "/open-course-lessons/deep-learning/pages/05-backward-grad.html",
+    detail: "沿计算图反向展示链式法则、梯度传播和梯度范数。",
+    source: "deep-learning-demos",
+  },
+  "1:2": {
+    title: "Optimizer 参数更新 · SGD 与 Adam",
+    url: "/open-course-lessons/deep-learning/pages/06-optimizer-update.html",
+    detail: "对比不同优化器和学习率在损失曲面上的更新路径。",
+    source: "deep-learning-demos",
+  },
+  "2:0": {
+    title: "数据加载与划分 · DataLoader",
+    url: "/open-course-lessons/deep-learning/pages/07-data-loader.html",
+    detail: "展示训练集、验证集、batch、shuffle 与数据泄漏风险。",
+    source: "deep-learning-demos",
+  },
+  "2:1": {
+    title: "训练循环结构 · 从 batch 到 step",
+    url: "/open-course-lessons/deep-learning/pages/08-training-loop.html",
+    detail: "按时间轴展示 zero_grad、forward、backward 和 optimizer.step。",
+    source: "deep-learning-demos",
+  },
+  "2:2": {
+    title: "Checkpoint 与指标 · 模型选择",
+    url: "/open-course-lessons/deep-learning/pages/09-checkpoint.html",
+    detail: "联动展示模型保存、验证指标、最佳检查点和过拟合判断。",
+    source: "deep-learning-demos",
+  },
+  "3:0": {
+    title: "手写线性层 · 参数与矩阵运算",
+    url: "/open-course-lessons/deep-learning/pages/10-linear-layer.html",
+    detail: "从矩阵乘法、参数初始化到 PyTorch 结果对比实现线性层。",
+    source: "deep-learning-demos",
+  },
+  "3:1": {
+    title: "训练脚本重构 · 模块化工程",
+    url: "/open-course-lessons/deep-learning/pages/11-script-refactor.html",
+    detail: "展示数据、模型、训练引擎、配置与回调的模块化改造。",
+    source: "deep-learning-demos",
+  },
+  "3:2": {
+    title: "实验报告整理 · 训练证据链",
+    url: "/open-course-lessons/deep-learning/pages/12-experiment-report.html",
+    detail: "把代码、训练曲线、模型对比和结论整理为可复现实验报告。",
+    source: "deep-learning-demos",
+  },
+};
+
 function lesson(
   title: string,
   duration: string,
@@ -221,36 +296,36 @@ const openCourses: OpenCourse[] = [
         title: "张量与计算图",
         goal: "理解框架中数据如何从数组变成可计算、可求导的对象。",
         lessons: [
-          lesson("张量对象与 shape", "40 分钟", "区分标量、向量、矩阵和 batch 张量。", "维度块在不同算子之间流动，错误 shape 会在对应连线上亮起。", "教师现场切换输入 batch，学生判断每一步输出形状。", "shape 追踪表和数据加载代码。"),
-          lesson("算子组合与计算图", "45 分钟", "理解算子节点、边和中间结果。", "学生拖动算子节点拼出两层 MLP，页面同步显示输入输出维度。", "教师用错误连线讲解图结构约束。", "计算图截图、模型代码和节点说明。"),
-          lesson("前向传播可视化", "45 分钟", "把 forward 函数和图上的数据流对应起来。", "输入样本沿计算图流动，节点颜色表示激活值范围。", "教师暂停在关键节点，学生解释当前数学运算。", "两组输出分布截图和对比说明。"),
+          lesson("张量对象与 shape", "40 分钟", "区分标量、向量、矩阵和 batch 张量。", "维度块在不同算子之间流动，错误 shape 会在对应连线上亮起。", "教师现场切换输入 batch，学生判断每一步输出形状。", "shape 追踪表和数据加载代码。", deepLearningLessons["0:0"]),
+          lesson("算子组合与计算图", "45 分钟", "理解算子节点、边和中间结果。", "学生拖动算子节点拼出两层 MLP，页面同步显示输入输出维度。", "教师用错误连线讲解图结构约束。", "计算图截图、模型代码和节点说明。", deepLearningLessons["0:1"]),
+          lesson("前向传播可视化", "45 分钟", "把 forward 函数和图上的数据流对应起来。", "输入样本沿计算图流动，节点颜色表示激活值范围。", "教师暂停在关键节点，学生解释当前数学运算。", "两组输出分布截图和对比说明。", deepLearningLessons["0:2"]),
         ],
       },
       {
         title: "自动求导与优化",
         goal: "理解 loss、backward 和 optimizer 的分工。",
         lessons: [
-          lesson("loss 标量化", "40 分钟", "理解训练目标为什么通常汇总为标量损失。", "多个样本误差聚合成 batch loss，切换损失函数可观察曲面变化。", "学生预测不同 loss 对梯度方向的影响。", "loss 代码、训练曲线和适用场景说明。"),
-          lesson("backward 梯度链", "50 分钟", "理解链式法则如何沿计算图反向传播。", "从 loss 节点反向点亮边权，显示每层梯度范数。", "教师遮住部分梯度，学生推断缺失方向。", "梯度日志和异常定位说明。"),
-          lesson("optimizer 参数更新", "45 分钟", "理解学习率、动量和参数更新的作用。", "参数点在损失曲面上移动，三组学习率路径并排比较。", "学生判断震荡、停滞和收敛路径。", "指标表、曲线和参数选择理由。"),
+          lesson("loss 标量化", "40 分钟", "理解训练目标为什么通常汇总为标量损失。", "多个样本误差聚合成 batch loss，切换损失函数可观察曲面变化。", "学生预测不同 loss 对梯度方向的影响。", "loss 代码、训练曲线和适用场景说明。", deepLearningLessons["1:0"]),
+          lesson("backward 梯度链", "50 分钟", "理解链式法则如何沿计算图反向传播。", "从 loss 节点反向点亮边权，显示每层梯度范数。", "教师遮住部分梯度，学生推断缺失方向。", "梯度日志和异常定位说明。", deepLearningLessons["1:1"]),
+          lesson("optimizer 参数更新", "45 分钟", "理解学习率、动量和参数更新的作用。", "参数点在损失曲面上移动，三组学习率路径并排比较。", "学生判断震荡、停滞和收敛路径。", "指标表、曲线和参数选择理由。", deepLearningLessons["1:2"]),
         ],
       },
       {
         title: "模型训练工程",
         goal: "从可运行脚本走向可复现实验。",
         lessons: [
-          lesson("数据加载与划分", "40 分钟", "掌握训练集、验证集、batch 和 shuffle 的关系。", "样本池被切分、打乱并组成 batch，页面标出数据泄漏风险。", "学生判断划分不均衡和泄漏问题。", "loader 代码和数据分布表。"),
-          lesson("训练循环结构", "45 分钟", "掌握 epoch、batch、zero_grad、backward、step 的顺序。", "训练循环时间轴展示每一步调用顺序，乱序步骤可拖拽纠正。", "学生给错误训练步骤排序并说明后果。", "修复前后代码差异和运行结果。"),
-          lesson("checkpoint 与指标", "45 分钟", "理解模型保存、验证指标和实验可复现。", "多个 checkpoint 与指标曲线同步展示，标出最佳模型选择点。", "学生根据指标表判断是否过拟合。", "checkpoint 文件说明和指标表。"),
+          lesson("数据加载与划分", "40 分钟", "掌握训练集、验证集、batch 和 shuffle 的关系。", "样本池被切分、打乱并组成 batch，页面标出数据泄漏风险。", "学生判断划分不均衡和泄漏问题。", "loader 代码和数据分布表。", deepLearningLessons["2:0"]),
+          lesson("训练循环结构", "45 分钟", "掌握 epoch、batch、zero_grad、backward、step 的顺序。", "训练循环时间轴展示每一步调用顺序，乱序步骤可拖拽纠正。", "学生给错误训练步骤排序并说明后果。", "修复前后代码差异和运行结果。", deepLearningLessons["2:1"]),
+          lesson("checkpoint 与指标", "45 分钟", "理解模型保存、验证指标和实验可复现。", "多个 checkpoint 与指标曲线同步展示，标出最佳模型选择点。", "学生根据指标表判断是否过拟合。", "checkpoint 文件说明和指标表。", deepLearningLessons["2:2"]),
         ],
       },
       {
         title: "框架编程综合实验",
         goal: "完成一次从代码到报告的框架实践闭环。",
         lessons: [
-          lesson("手写线性层", "50 分钟", "理解层封装背后的参数和前向计算。", "权重矩阵、偏置项和输入向量逐步参与线性变换。", "学生从公式还原层代码。", "层实现、测试记录和公式说明。"),
-          lesson("改造训练脚本", "50 分钟", "根据任务改变模型结构、损失函数和评价指标。", "任务变化引起数据、模型、loss、metric 的同步调整。", "学生分组选择改造目标并说明改动点。", "改造代码、运行日志和指标对比。"),
-          lesson("实验报告整理", "40 分钟", "用证据说明训练过程、问题和改进方向。", "代码、曲线、日志和结论汇总成报告结构。", "教师展示两份报告，学生判断证据是否充分。", "最终报告和引用的代码/日志证据。"),
+          lesson("手写线性层", "50 分钟", "理解层封装背后的参数和前向计算。", "权重矩阵、偏置项和输入向量逐步参与线性变换。", "学生从公式还原层代码。", "层实现、测试记录和公式说明。", deepLearningLessons["3:0"]),
+          lesson("改造训练脚本", "50 分钟", "根据任务改变模型结构、损失函数和评价指标。", "任务变化引起数据、模型、loss、metric 的同步调整。", "学生分组选择改造目标并说明改动点。", "改造代码、运行日志和指标对比。", deepLearningLessons["3:1"]),
+          lesson("实验报告整理", "40 分钟", "用证据说明训练过程、问题和改进方向。", "代码、曲线、日志和结论汇总成报告结构。", "教师展示两份报告，学生判断证据是否充分。", "最终报告和引用的代码/日志证据。", deepLearningLessons["3:2"]),
         ],
       },
     ],
